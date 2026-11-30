@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useNow } from "@/lib/use-now";
 import { describeDeal, dealHref, formatEndsIn, type KitchenDeal } from "@/lib/deals";
+import { categoryLabel } from "@/lib/categories";
 import type { Merchant } from "@/lib/types";
 
 /**
@@ -14,7 +15,6 @@ import type { Merchant } from "@/lib/types";
  */
 
 const SIZES = "(max-width:768px) 100vw, 700px";
-const CATEGORY_LABEL: Record<Merchant["category"], string> = { "home-cook": "Home Cook", hawker: "Hawker", bakery: "Bakery", "bulk-orders": "Local Seller", drinks: "Desserts & Drinks" };
 
 function SlideFrame({ href, image, children }: { href: string | null; image: string; children: React.ReactNode }) {
   const body = (
@@ -39,7 +39,7 @@ export function NewKitchenSlide({ kitchen, image }: { kitchen: Merchant; image: 
     <SlideFrame href={`/merchant/${kitchen.id}`} image={image}>
       <span className="kb-hero-slide-badge is-new">NEW</span>
       <p className="kb-hero-slide-kicker">
-        {kitchen.cuisine} · {CATEGORY_LABEL[kitchen.category]}
+        {kitchen.cuisine} · {categoryLabel(kitchen.category)}
       </p>
       <h2 className="kb-hero-slide-title">{kitchen.name}</h2>
       {line && <p className="kb-hero-slide-text">{line}</p>}

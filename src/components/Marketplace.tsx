@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { CUISINES } from "@/lib/demo-data";
+import { categoryHeading } from "@/lib/categories";
 import { Merchant, MerchantCategory, CuisineType } from "@/lib/types";
 import { haversineDistanceKm } from "@/lib/distance";
 import { useCustomerLocation } from "@/lib/use-customer-location";
@@ -101,10 +102,9 @@ function RegionEmpty({ region, filtered, onShowAll }: { region: string; filtered
   </section>;
 }
 function browseHeading(query: string, category: MerchantCategory | "all", cuisine: CuisineType | "all", region: RegionChoice) {
-  if (category !== "all") return categoryLabel(category);
+  if (category !== "all") return categoryHeading(category);
   if (query.trim()) return `Results for "${query}"`;
   if (cuisine !== "all") return `Results for "${cuisineLabel(cuisine)}"`;
   return region !== "all" ? `Kitchens in ${REGION_LABEL[region]}` : "All Cooks & Stalls";
 }
-function categoryLabel(id: MerchantCategory) { return ({"home-cook":"Home Cooks",hawker:"Hawkers",bakery:"Bakery","bulk-orders":"Vegetarian",drinks:"Desserts & Drinks"} as Record<MerchantCategory,string>)[id]; }
 function cuisineLabel(id: CuisineType | "all") { return CUISINES.find((c) => c.id === id)?.label ?? ""; }

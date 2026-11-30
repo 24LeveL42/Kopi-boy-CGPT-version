@@ -13,9 +13,9 @@ export const CATEGORIES: CategoryDef[] = [
   { id: "all", label: "All" },
   { id: "home-cook", label: "Home Cooks" },
   { id: "hawker", label: "Hawkers" },
-  { id: "bakery", label: "Bakery" },
-  { id: "bulk-orders", label: "Vegetarian" },
-  { id: "drinks", label: "Desserts & Drinks" },
+  { id: "restaurant", label: "Restaurants" },
+  { id: "vegetarian", label: "Vegetarian" },
+  { id: "drinks-desserts", label: "Drinks & Desserts" },
 ];
 
 export const CUISINES: CuisineDef[] = [
@@ -164,7 +164,7 @@ export const MERCHANTS: Merchant[] = [
   {
     id: "jurong-west-bento",
     name: "Jurong West Bento Co.",
-    category: "bulk-orders",
+    category: "vegetarian",
     cuisine: "Fusion, bento boxes",
     area: "Postal sector 64",
     blurb: "A two-person home operation making grab-and-go bento sets — teriyaki, karaage, always with pickled veg.",
@@ -230,7 +230,7 @@ export const MERCHANTS: Merchant[] = [
   {
     id: "punggol-poke-house",
     name: "Punggol Poke House",
-    category: "bulk-orders",
+    category: "vegetarian",
     cuisine: "Poke bowls, healthy",
     area: "Postal sector 82",
     blurb: "Build-your-own poke bowls from a young couple running it out of a tiny kitchen — fresh, no MSG, no shortcuts.",
@@ -252,7 +252,7 @@ export const MERCHANTS: Merchant[] = [
   {
     id: "geylang-teh-tarik",
     name: "Geylang Teh Tarik Corner",
-    category: "drinks",
+    category: "drinks-desserts",
     cuisine: "Drinks, teh tarik & bandung",
     area: "Postal sector 38",
     blurb: "Hand-pulled teh tarik and calamansi bandung from a stall that's been mixing drinks the same way for 20 years.",
@@ -275,7 +275,7 @@ export const MERCHANTS: Merchant[] = [
   {
     id: "toa-payoh-dessert-den",
     name: "Toa Payoh Dessert Den",
-    category: "drinks",
+    category: "drinks-desserts",
     cuisine: "Desserts, chendol & bubble tea",
     area: "Postal sector 31",
     blurb: "Small home-based dessert stall — gula melaka chendol and fresh-brewed bubble tea, made to order.",

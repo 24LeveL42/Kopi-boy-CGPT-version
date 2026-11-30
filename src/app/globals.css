@@ -22,8 +22,12 @@
   --kb-cat-hawker-fg: #0e9166;
   --kb-cat-bakery-bg: #fbe3ce;
   --kb-cat-bakery-fg: #c2540e;
-  --kb-cat-bulkorders-bg: #d6ecfb;
-  --kb-cat-bulkorders-fg: #1e6fc2;
+  --kb-cat-vegetarian-bg: #d6ecfb;
+  --kb-cat-vegetarian-fg: #1e6fc2;
+  --kb-cat-restaurant-bg: #fde2e4;
+  --kb-cat-restaurant-fg: #be123c;
+  --kb-cat-other-bg: #e2e8f0;
+  --kb-cat-other-fg: #475569;
   --kb-cat-drinks-bg: #d3f1f7;
   --kb-cat-drinks-fg: #0e7c99;
   --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, ui-sans-serif, system-ui, sans-serif;

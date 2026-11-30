@@ -7,14 +7,14 @@ import { CategoryPill, RegisteredBadge } from "@/components/KitchenBadges";
 import { formatKitchenArea, loadKitchenRegions, selectKitchens } from "@/lib/kitchens";
 import { RegionTag } from "@/components/RegionTag";
 import { BottomNav } from "@/components/BottomNav";
-import type { MerchantCategory } from "@/lib/types";
+import { categoryImage, normaliseCategory } from "@/lib/categories";
 import { groupsByMenuItem, type MenuOptionGroupRow } from "@/lib/menu-options";
 
 export default async function MerchantPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
   const { data: kitchen } = await selectKitchens((columns) => supabase.from("kitchens").select(columns).eq("id", id).eq("is_live", true).maybeSingle<{
-    id: string; business_name: string; category: MerchantCategory; cuisine_type: string; description: string | null; postal_sector?: string | null; business_uen?: string | null; hero_image?: string | null; is_blocked?: boolean;
+    id: string; business_name: string; category: string | null; cuisine_type: string; description: string | null; postal_sector?: string | null; business_uen?: string | null; hero_image?: string | null; is_blocked?: boolean;
   }>());
   if (!kitchen) notFound();
   const [{ data: menuItems }, { data: ratingSummary }, { data: optionGroups }, regions] = await Promise.all([
@@ -37,7 +37,8 @@ export default async function MerchantPage({ params }: { params: Promise<{ id: s
   const area = formatKitchenArea(kitchen.postal_sector);
   const blocked = kitchen.is_blocked === true;
   const cuisine = ({ chinese:"Chinese", halal:"Halal", indian:"Indian", western:"Western" } as Record<string,string>)[kitchen.cuisine_type] ?? kitchen.cuisine_type;
-  const hero = kitchen.hero_image || ({"home-cook":"/categories/home-cooks.jpg",hawker:"/categories/hawkers.jpg",bakery:"/categories/bakers.jpg","bulk-orders":"/categories/bulk-orders.jpg",drinks:"/categories/drinks-desserts.jpg"} as Record<string,string>)[kitchen.category];
+  const category = normaliseCategory(kitchen.category);
+  const hero = kitchen.hero_image || categoryImage(category);
   return <div className="kb-app-shell min-h-screen pb-28">
     <section className="relative h-[280px] overflow-hidden sm:h-[330px]">
       <Image src={hero} alt="" fill sizes="100vw" className="object-cover" priority/><div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/15 to-black/10"/>
@@ -47,7 +48,7 @@ export default async function MerchantPage({ params }: { params: Promise<{ id: s
     </section>
     <main className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
       {blocked&&<div role="status" className="mt-4 rounded-2xl bg-slate-200 p-4 text-sm font-semibold text-slate-700">This kitchen is currently unavailable. You can&apos;t place orders right now.</div>}
-      <section className="kb-merchant-summary"><div className="flex flex-wrap items-center gap-2"><CategoryPill category={kitchen.category}/><RegionTag region={region}/>{kitchen.business_uen&&<RegisteredBadge uen={kitchen.business_uen} showUen/>}</div><div className="mt-3 flex items-center gap-2"><span className="font-extrabold text-amber-500">★ {ratingSummary?.average ? ratingSummary.average.toFixed(1):"New"}</span><span className="text-sm text-slate-500">{ratingSummary?.rating_count ?? 0} ratings</span><span className="text-slate-300">·</span><span className="text-sm font-semibold text-slate-600">25–40 min</span></div>{kitchen.description&&<p className="mt-4 text-sm leading-6 text-slate-600">{kitchen.description}</p>}<div className="kb-merchant-benefits"><div><b>◷</b><span>25–40 min<small>Delivery time</small></span></div><div><b>♧</b><span>Direct<small>Pay cook</small></span></div><div><b>✓</b><span>$0<small>Platform fee</small></span></div></div></section>
+      <section className="kb-merchant-summary"><div className="flex flex-wrap items-center gap-2"><CategoryPill category={category}/><RegionTag region={region}/>{kitchen.business_uen&&<RegisteredBadge uen={kitchen.business_uen} showUen/>}</div><div className="mt-3 flex items-center gap-2"><span className="font-extrabold text-amber-500">★ {ratingSummary?.average ? ratingSummary.average.toFixed(1):"New"}</span><span className="text-sm text-slate-500">{ratingSummary?.rating_count ?? 0} ratings</span><span className="text-slate-300">·</span><span className="text-sm font-semibold text-slate-600">25–40 min</span></div>{kitchen.description&&<p className="mt-4 text-sm leading-6 text-slate-600">{kitchen.description}</p>}<div className="kb-merchant-benefits"><div><b>◷</b><span>25–40 min<small>Delivery time</small></span></div><div><b>♧</b><span>Direct<small>Pay cook</small></span></div><div><b>✓</b><span>$0<small>Platform fee</small></span></div></div></section>
       <div className="kb-menu-tabs"><button className="is-active">Menu</button><button>Reviews</button><button>About</button></div>
       <section className="py-5"><div className="kb-section-heading mb-4"><div><h2>Menu</h2><p>{menuItems?.length ?? 0} items available</p></div></div>{menuItems&&menuItems.length>0?<div className="space-y-3">{menuItems.map(item=><MenuItemRow key={item.id} kitchenId={kitchen.id} kitchenName={kitchen.business_name} item={item} groups={groups.get(item.id)} unavailable={blocked}/>)}</div>:<div className="kb-empty-state">This kitchen hasn&apos;t added any menu items yet.</div>}</section>
     </main>

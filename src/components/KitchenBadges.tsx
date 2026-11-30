@@ -1,30 +1,15 @@
 import type { MerchantCategory } from "@/lib/types";
+import { categoryLabel, categoryPill } from "@/lib/categories";
 
-export const CATEGORY_LABEL: Record<MerchantCategory, string> = {
-  "home-cook": "Home Cook",
-  hawker: "Hawker",
-  bakery: "Bakery",
-  "bulk-orders": "Vegetarian",
-  drinks: "Desserts & Drinks",
-};
-
-const CATEGORY_PILL: Record<MerchantCategory, { bg: string; fg: string }> = {
-  "home-cook": { bg: "var(--kb-cat-homecook-bg)", fg: "var(--kb-cat-homecook-fg)" },
-  hawker: { bg: "var(--kb-cat-hawker-bg)", fg: "var(--kb-cat-hawker-fg)" },
-  bakery: { bg: "var(--kb-cat-bakery-bg)", fg: "var(--kb-cat-bakery-fg)" },
-  "bulk-orders": { bg: "var(--kb-cat-bulkorders-bg)", fg: "var(--kb-cat-bulkorders-fg)" },
-  drinks: { bg: "var(--kb-cat-drinks-bg)", fg: "var(--kb-cat-drinks-fg)" },
-};
-
-/** The kitchen's own category, as the cook chose it — not a verified claim. */
-export function CategoryPill({ category }: { category: MerchantCategory }) {
-  const pill = CATEGORY_PILL[category];
+/** The kitchen's own category, as the cook chose it — not a verified claim. Unknown -> neutral "Local Seller". */
+export function CategoryPill({ category }: { category: MerchantCategory | null | undefined }) {
+  const pill = categoryPill(category);
   return (
     <span
       className="inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold"
       style={{ background: pill.bg, color: pill.fg }}
     >
-      {CATEGORY_LABEL[category]}
+      {categoryLabel(category)}
     </span>
   );
 }

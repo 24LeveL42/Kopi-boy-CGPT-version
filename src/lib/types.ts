@@ -10,7 +10,8 @@
 
 import type { RegionCode } from "./regions";
 
-export type MerchantCategory ="home-cook" | "hawker" | "bulk-orders" | "bakery" | "drinks";
+/** Live kitchens.category slugs. Raw values go through normaliseCategory (src/lib/categories.ts). */
+export type MerchantCategory = "home-cook" | "hawker" | "restaurant" | "bakery" | "vegetarian" | "drinks-desserts";
 
 export type CuisineType = "chinese" | "halal" | "indian" | "western";
 
@@ -32,7 +33,8 @@ export interface MenuHighlight {
 export interface Merchant {
   id: string;
   name: string;
-  category: MerchantCategory;
+  /** Null when the kitchen's category is missing or unknown: shown as "Local Seller", listed only under All. */
+  category: MerchantCategory | null;
   cuisine: string;
   /**
    * "Postal sector 31" (formatKitchenArea in src/lib/kitchens.ts) — the only

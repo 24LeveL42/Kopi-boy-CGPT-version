@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { Merchant } from "@/lib/types";
+import { categoryImage, normaliseCategory } from "@/lib/categories";
 import { sortAvailableFirst } from "@/lib/kitchen-availability";
 import { isNewKitchen } from "@/lib/new-kitchens";
 import { toRegion, type RegionCode } from "@/lib/regions";
@@ -9,7 +10,8 @@ type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
 interface KitchenRow {
   id: string;
   business_name: string;
-  category: Merchant["category"];
+  /** Raw kitchens.category; normaliseCategory maps it (legacy slugs too). */
+  category: string | null;
   cuisine_type: Merchant["cuisineType"];
   /** First two digits of the kitchen's postal code (the Partner app never exposes the full code). */
   postal_sector?: string | null;
@@ -40,14 +42,6 @@ const CUISINE_LABEL: Record<Merchant["cuisineType"], string> = {
   halal: "Halal",
   indian: "Indian",
   western: "Western",
-};
-
-const CATEGORY_FALLBACK_IMAGE: Record<Merchant["category"], string> = {
-  "home-cook": "/categories/home-cooks.jpg",
-  hawker: "/categories/hawkers.jpg",
-  bakery: "/categories/bakers.jpg",
-  "bulk-orders": "/categories/bulk-orders.jpg",
-  drinks: "/categories/drinks-desserts.jpg",
 };
 
 /**
@@ -234,7 +228,8 @@ export async function getLiveMerchants(): Promise<Merchant[]> {
   const merchants = kitchens.map((k) => {
     const kitchenItems = (items ?? []).filter((i) => i.kitchen_id === k.id);
     const prices = kitchenItems.map((i) => i.price);
-    const image = k.hero_image ?? CATEGORY_FALLBACK_IMAGE[k.category];
+    const category = normaliseCategory(k.category);
+    const image = k.hero_image || categoryImage(category);
     const summary = summaryByKitchen.get(k.id);
     const since = liveSince.get(k.id) ?? null;
     const location = locations.get(k.id);
@@ -242,7 +237,7 @@ export async function getLiveMerchants(): Promise<Merchant[]> {
     return {
       id: k.id,
       name: k.business_name,
-      category: k.category,
+      category,
       cuisine: CUISINE_LABEL[k.cuisine_type],
       area: formatKitchenArea(k.postal_sector),
       blurb: k.description ?? "",
