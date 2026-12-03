@@ -13,6 +13,7 @@ import { useNow } from "@/lib/use-now";
 import { useNearbyKitchens } from "@/lib/use-nearby-kitchens";
 import { NEW_KITCHENS_RADIUS_KM, selectNewKitchens } from "@/lib/new-kitchens";
 import { REGION_LABEL, anyRegion, orderByCloseness } from "@/lib/regions";
+import { isClosedForOrders } from "@/lib/kitchen-availability";
 import { useCustomerRegion } from "@/lib/use-customer-region";
 import { NO_DEALS, dealBadges, selectTodaysDeals, showableDeals, type DealsFeed } from "@/lib/deals";
 import { SearchBar } from "./SearchBar";
@@ -47,7 +48,7 @@ export function Marketplace({ merchants, deals = NO_DEALS }: { merchants: Mercha
   const { itemCount, subtotal } = useCart();
   const withDistance = useMemo(() => !coords ? merchants : merchants.map((m) => m.latitude != null && m.longitude != null ? { ...m, distanceKm: haversineDistanceKm(coords.latitude, coords.longitude, m.latitude, m.longitude) } : m), [merchants, coords]);
 
-  const popular = useMemo(() => [...withDistance].sort((a, b) => Number(!!a.isBlocked) - Number(!!b.isBlocked) || b.rating - a.rating).slice(0, 6), [withDistance]);
+  const popular = useMemo(() => [...withDistance].sort((a, b) => Number(isClosedForOrders(a)) - Number(isClosedForOrders(b)) || b.rating - a.rating).slice(0, 6), [withDistance]);
   // Region chips only once some kitchen has a region (before that, picking one would empty the page).
   const showRegions = useMemo(() => anyRegion(merchants), [merchants]);
   const activeRegion: RegionChoice = showRegions ? region : "all";
@@ -58,7 +59,7 @@ export function Marketplace({ merchants, deals = NO_DEALS }: { merchants: Mercha
   const now = useNow(60_000);
   const nearby = useNearbyKitchens(merchants, coords);
   const customerRegion = useCustomerRegion(showRegions);
-  // Default order: nearby, then the customer's region, then the other regions, then no region (blocked last).
+  // Default order: nearby, then the customer's region, then the other regions, then no region (blocked and paused last).
   const ordered = useMemo(() => orderByCloseness(withDistance, { nearbyIds: nearby.ready ? nearby.nearbyIds : null, customerRegion }), [withDistance, nearby.ready, nearby.nearbyIds, customerRegion]);
   const filtered = useMemo(() => filterMerchants(ordered, query, category, cuisine, activeRegion), [ordered, query, category, cuisine, activeRegion]);
   // A region with nothing in it (with the other filters): the same filters across every region instead.

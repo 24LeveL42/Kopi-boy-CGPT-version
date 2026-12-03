@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useReducer, useSyncExternalStore } from "react";
 import { Merchant } from "@/lib/types";
 import { categoryLabel } from "@/lib/categories";
-import { UNAVAILABLE_LABEL } from "@/lib/kitchen-availability";
+import { PAUSED_LABEL, UNAVAILABLE_LABEL } from "@/lib/kitchen-availability";
 import type { DealBadgeKind } from "@/lib/deals";
 import { CategoryPill, RegisteredBadge, formatRatingSummary } from "./KitchenBadges";
 import { DealBadge } from "./DealBadge";
@@ -32,10 +32,14 @@ export function MerchantCard({ merchant, variant = "grid", dealBadge = null }: {
       window.dispatchEvent(new Event("kb-favourites-changed"));
     } catch {}
   };
-  // Blocked by HQ: still listed and still opens the kitchen page (which explains it can't take orders), but faded, no hover.
-  const blocked = merchant.isBlocked === true;
-  const unavailableBadge = blocked && <span data-testid="unavailable-badge" className="kb-unavailable-pill">{UNAVAILABLE_LABEL}</span>;
-  // Only when the kitchen has a live deal (deals data source, Phase C); never on a blocked kitchen.
+  // Blocked by HQ, or paused by the cook (accepting_orders = false): still listed and still opens the kitchen page
+  // (which explains it can't take orders), but faded, no hover. Blocked wins when both apply.
+  const isBlocked = merchant.isBlocked === true;
+  const paused = !isBlocked && merchant.acceptingOrders === false;
+  const blocked = isBlocked || paused;
+  const unavailableBadge = isBlocked ? <span data-testid="unavailable-badge" className="kb-unavailable-pill">{UNAVAILABLE_LABEL}</span>
+    : paused && <span data-testid="paused-badge" className="kb-unavailable-pill">{PAUSED_LABEL}</span>;
+  // Only when the kitchen has a live deal (deals data source, Phase C); never on a blocked or paused kitchen.
   const deal = !blocked && dealBadge;
   if (variant === "list") return (
     <Link href={`/merchant/${merchant.id}`} className={blocked ? "kb-merchant-list-card is-unavailable" : "kb-merchant-list-card group"}>

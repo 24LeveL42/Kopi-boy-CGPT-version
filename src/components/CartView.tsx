@@ -10,7 +10,7 @@ import { placeOrder } from "@/lib/order-actions";
 import { quoteOrderPricing } from "@/lib/pricing-actions";
 import { formatDealAmount, pricingChangedPrompt, type CartQuote } from "@/lib/order-pricing";
 import { isKitchenBlocked } from "@/lib/kitchen-actions";
-import { UNAVAILABLE_ORDER_MESSAGE } from "@/lib/kitchen-availability";
+import { PAUSED_ORDER_MESSAGE, UNAVAILABLE_ORDER_MESSAGE } from "@/lib/kitchen-availability";
 import { quoteDelivery, type DeliveryQuoteResult } from "@/lib/delivery-actions";
 import { DELIVERY_FEE_UNAVAILABLE_MESSAGE, DELIVERY_TYPES, deliveryQuoteMessage, isTransientQuoteFailure, type DeliveryType } from "@/lib/delivery-types";
 import { useDeliveryPostalCode } from "@/lib/use-delivery-postal-code";
@@ -54,17 +54,20 @@ export function CartView({ isSignedIn, savedAddresses = [] }: { isSignedIn: bool
  // got lost) sends it again, so place_order hands back the order already made
  // instead of a second one; any change to the cart or delivery starts afresh.
  const attempt=useRef<{key:string;id:string}|null>(null);
- // Warn early if HQ has blocked the cart's kitchen. placeOrder() re-checks on
- // the server either way; this only explains why Confirm Order is disabled.
- const [blockedKitchenId,setBlockedKitchenId]=useState<string|null>(null);
- useEffect(()=>{if(!kitchenId)return;let cancelled=false;isKitchenBlocked(kitchenId).then(b=>{if(!cancelled)setBlockedKitchenId(b?kitchenId:null)},()=>{});return()=>{cancelled=true}},[kitchenId]);
- const kitchenBlocked=!!kitchenId&&blockedKitchenId===kitchenId;
+ // Warn early if HQ has blocked the cart's kitchen, or its cook has paused
+ // orders. placeOrder() re-checks on the server either way; this only
+ // explains why Confirm Order is disabled.
+ const [closedKitchen,setClosedKitchen]=useState<{id:string;paused:boolean}|null>(null);
+ useEffect(()=>{if(!kitchenId)return;let cancelled=false;isKitchenBlocked(kitchenId).then(b=>{if(!cancelled)setClosedKitchen(b?{id:kitchenId,paused:b==="paused"}:null)},()=>{});return()=>{cancelled=true}},[kitchenId]);
+ const kitchenBlocked=!!kitchenId&&closedKitchen?.id===kitchenId;
+ const kitchenPaused=kitchenBlocked&&closedKitchen?.paused===true;
  // "When": "" = As soon as possible, otherwise an ISO slot time. The slot list
  // is only for picking — placeOrder() re-checks the time on the server.
  const [scheduling,setScheduling]=useState(false); const [scheduledFor,setScheduledFor]=useState(""); const [slotsFrom,setSlotsFrom]=useState<number|null>(null);
  const slotGroups=scheduling&&slotsFrom!=null?groupSlotsByDay(scheduleSlots(new Date(slotsFrom)),new Date(slotsFrom)):[]; const timeMissing=scheduling&&!slotGroups.some(g=>g.slots.some(s=>s.toISOString()===scheduledFor));
  function chooseSchedule(){setScheduling(true);setSlotsFrom(Date.now());setScheduledFor("")}
- const blockedNotice=kitchenBlocked&&<p role="alert" data-testid="kitchen-unavailable" className="mt-4 rounded-2xl bg-slate-200 p-3 text-sm font-semibold text-slate-700">{UNAVAILABLE_ORDER_MESSAGE} You can&apos;t place this order. Clear your cart to order from another kitchen.</p>;
+ const blockedNotice=kitchenPaused?<p role="alert" data-testid="kitchen-paused" className="mt-4 rounded-2xl bg-slate-200 p-3 text-sm font-semibold text-slate-700">{PAUSED_ORDER_MESSAGE}</p>
+  :kitchenBlocked&&<p role="alert" data-testid="kitchen-unavailable" className="mt-4 rounded-2xl bg-slate-200 p-3 text-sm font-semibold text-slate-700">{UNAVAILABLE_ORDER_MESSAGE} You can&apos;t place this order. Clear your cart to order from another kitchen.</p>;
  const addOnNotice=addOnProblem&&<p role="alert" data-testid="addon-problem" className="mt-4 rounded-2xl bg-amber-50 p-3 text-sm font-semibold text-amber-800">{addOnProblem} Remove the dish from your cart, then add it again from the menu.</p>;
  const currentQuote=quote&&quote.key===quoteKey?quote.result:null; const checking=quoteKey!=null&&currentQuote==null; const deliveryFee=currentQuote?.ok?currentQuote.fee:null; const total=foodTotal+(deliveryFee??0);
  const postalStatus=!isSignedIn?deliveryQuoteMessage("signed_out"):showInvalid&&isNewAddress&&!postalValid?deliveryQuoteMessage("invalid"):checking?"Checking postal code…":currentQuote?.ok?`Found: ${currentQuote.address}`:currentQuote&&!isTransientQuoteFailure(currentQuote.reason)?deliveryQuoteMessage(currentQuote.reason):null;

@@ -70,6 +70,8 @@ export interface Merchant {
   businessUen?: string | null;
   /** HQ has blocked this cook (kitchens.is_blocked) — shown as "Currently unavailable", no new orders. */
   isBlocked?: boolean;
+  /** The cook is taking orders (kitchens.accepting_orders). Missing or unreadable counts as true; false shows "Not taking orders right now". */
+  acceptingOrders?: boolean;
   /** North / South / East / West (kitchens.region, via loadKitchenRegions). Null when unknown or unreadable. */
   region?: RegionCode | null;
 }

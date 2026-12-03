@@ -12,6 +12,8 @@
  * checks all of that.
  */
 
+import { isClosedForOrders } from "@/lib/kitchen-availability";
+
 export const REGION_CODES = ["north", "south", "east", "west"] as const;
 export type RegionCode = (typeof REGION_CODES)[number];
 
@@ -42,12 +44,12 @@ export function anyRegion(merchants: readonly { region?: RegionCode | null }[]):
 /**
  * The default order for the kitchen lists: nearby kitchens first, then the
  * customer's own region, then the other regions (North, South, East, West),
- * then kitchens with no region. Blocked kitchens stay after every
+ * then kitchens with no region. Blocked and paused kitchens stay after every
  * available one, as sortAvailableFirst already arranged. Inside each group
  * the given order is kept. Nothing is ever dropped: with no nearby
  * kitchens and no customer region, only the region grouping applies.
  */
-export function orderByCloseness<T extends { id: string; region?: RegionCode | null; isBlocked?: boolean }>(
+export function orderByCloseness<T extends { id: string; region?: RegionCode | null; isBlocked?: boolean; acceptingOrders?: boolean }>(
   merchants: readonly T[],
   { nearbyIds = null, customerRegion = null }: { nearbyIds?: ReadonlySet<string> | null; customerRegion?: RegionCode | null } = {}
 ): T[] {
@@ -58,7 +60,7 @@ export function orderByCloseness<T extends { id: string; region?: RegionCode | n
     return 2 + REGION_CODES.indexOf(m.region);
   };
   return merchants
-    .map((m, index) => ({ m, index, blocked: Number(!!m.isBlocked), rank: rank(m) }))
+    .map((m, index) => ({ m, index, blocked: Number(isClosedForOrders(m)), rank: rank(m) }))
     .sort((a, b) => a.blocked - b.blocked || a.rank - b.rank || a.index - b.index)
     .map((x) => x.m);
 }

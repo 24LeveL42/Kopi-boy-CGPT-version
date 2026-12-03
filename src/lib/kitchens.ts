@@ -21,6 +21,8 @@ interface KitchenRow {
   business_uen?: string | null;
   /** Absent until docs/supabase-blocked-merchants.sql runs (see selectKitchens). */
   is_blocked?: boolean;
+  /** Absent until the pause-orders SQL runs: missing means taking orders, as before. */
+  accepting_orders?: boolean | null;
 }
 
 interface RatingSummaryRow {
@@ -57,7 +59,7 @@ const CUISINE_LABEL: Record<Merchant["cuisineType"], string> = {
  */
 export const KITCHEN_COLUMNS = ["id", "business_name", "category", "cuisine_type", "description", "hero_image"];
 /** Added by Partner-app migrations that may not have run yet on a given database. */
-export const OPTIONAL_KITCHEN_COLUMNS = ["business_uen", "postal_sector", "is_blocked"];
+export const OPTIONAL_KITCHEN_COLUMNS = ["business_uen", "postal_sector", "is_blocked", "accepting_orders"];
 
 /**
  * Runs a kitchens query with KITCHEN_COLUMNS plus whichever optional columns
@@ -258,6 +260,7 @@ export async function getLiveMerchants(): Promise<Merchant[]> {
       menuPhoto: kitchenItems.find((i) => i.photo_url)?.photo_url ?? null,
       businessUen: k.business_uen ?? null,
       isBlocked: k.is_blocked === true,
+      acceptingOrders: k.accepting_orders !== false,
       region: regions.get(k.id) ?? null,
     };
   });
@@ -290,23 +293,32 @@ export async function loadOrderPaynow(supabase: ServerSupabase, orderId: string,
 /**
  * Whether a kitchen can take a new order, read fresh from the database —
  * never from anything the browser sends. "blocked" is HQ's block
- * (kitchens.is_blocked); "unavailable" is not found / not live. Before
- * docs/supabase-blocked-merchants.sql runs the column doesn't exist (42703),
- * so it falls back to the is_live check alone.
+ * (kitchens.is_blocked); "paused" is the cook's own switch
+ * (kitchens.accepting_orders = false); "unavailable" is not found / not
+ * live, or the row couldn't be read. Either optional column may not exist
+ * yet (42703): the missing one is dropped and the read retried, so before
+ * the migrations run it falls back to the is_live check alone.
  */
 export async function getKitchenOrderStatus(
   supabase: ServerSupabase,
   kitchenId: string
-): Promise<"open" | "blocked" | "unavailable"> {
-  const withBlocked = await supabase
-    .from("kitchens")
-    .select("id, is_live, is_blocked")
-    .eq("id", kitchenId)
-    .maybeSingle<{ id: string; is_live: boolean; is_blocked?: boolean }>();
-  const { data: kitchen } =
-    withBlocked.error?.code === "42703"
-      ? await supabase.from("kitchens").select("id, is_live").eq("id", kitchenId).maybeSingle<{ id: string; is_live: boolean; is_blocked?: boolean }>()
-      : withBlocked;
-  if (!kitchen || !kitchen.is_live) return "unavailable";
-  return kitchen.is_blocked ? "blocked" : "open";
+): Promise<"open" | "blocked" | "paused" | "unavailable"> {
+  type Row = { id: string; is_live: boolean; is_blocked?: boolean; accepting_orders?: boolean | null };
+  let optional = ["is_blocked", "accepting_orders"];
+  for (;;) {
+    const { data: kitchen, error } = await supabase
+      .from("kitchens")
+      .select(["id", "is_live", ...optional].join(", "))
+      .eq("id", kitchenId)
+      .maybeSingle<Row>();
+    if (error?.code === "42703" && optional.length > 0) {
+      // Drop the column the error names; if it names none of them, drop them all.
+      const missing = optional.find((c) => error.message.includes(c));
+      optional = missing ? optional.filter((c) => c !== missing) : [];
+      continue;
+    }
+    if (error || !kitchen || !kitchen.is_live) return "unavailable";
+    if (kitchen.is_blocked) return "blocked";
+    return kitchen.accepting_orders === false ? "paused" : "open";
+  }
 }

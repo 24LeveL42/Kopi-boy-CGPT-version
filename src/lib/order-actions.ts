@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { quoteDeliveryForPostalCode } from "@/lib/delivery-quote";
 import { DELIVERY_FEE_UNAVAILABLE_MESSAGE, deliveryQuoteMessage, isDeliveryType, type DeliveryType } from "@/lib/delivery-types";
 import { getKitchenOrderStatus } from "@/lib/kitchens";
-import { UNAVAILABLE_ORDER_MESSAGE } from "@/lib/kitchen-availability";
+import { PAUSED_ORDER_MESSAGE, UNAVAILABLE_ORDER_MESSAGE } from "@/lib/kitchen-availability";
 import { canAddAddress, isAddressId, validateAddressDetails, validateAddressInput } from "@/lib/addresses";
 import { validateScheduledFor } from "@/lib/delivery-time";
 import { isUuid } from "@/lib/order-push";
@@ -70,13 +70,16 @@ function isMissingColumn(error: { code?: string } | null): boolean {
 /** The old insert path can't price or record add-ons, so it refuses them. */
 const ADDONS_NOT_LIVE = "Add-ons aren't available yet. Please remove them and try again.";
 
+const ITEM_UNAVAILABLE = "One of the items in your cart is no longer available.";
+
 // What place_order raises, worded for the customer. Matched by name in the
 // error message, like the quote_delivery errors in src/lib/delivery-quote.ts.
 const PLACE_ORDER_ERRORS: (readonly [string, string])[] = [
   ["kitchen_blocked", UNAVAILABLE_ORDER_MESSAGE],
+  ["kitchen_paused", PAUSED_ORDER_MESSAGE],
   ["kitchen_unavailable", "This kitchen isn't accepting orders right now."],
-  ["item_unavailable", "One of the items in your cart is no longer available."],
-  ["invalid_item", "One of the items in your cart is no longer available."],
+  ["item_unavailable", ITEM_UNAVAILABLE],
+  ["invalid_item", ITEM_UNAVAILABLE],
   ["invalid_quantity", "Invalid item quantity in cart."],
   ["empty_cart", "Your cart is empty."],
   ["kitchen_location_missing", deliveryQuoteMessage("kitchen_location_missing")],
@@ -151,7 +154,8 @@ async function placeOrderThroughRpc(args: {
  * distance and fee — no fee or coordinates are ever taken from the client.
  * If the fee can't be worked out (lookup down, kitchen has no location yet,
  * unknown postal code) no order is created. Nor is one created for a kitchen
- * HQ has blocked — checked here against the database, not the client's cart.
+ * HQ has blocked or its cook has paused (kitchens.accepting_orders = false)
+ * — checked here against the database, not the client's cart.
  *
  * The address text (line, unit, notes) is snapshotted onto the order, so a
  * later edit or delete of the saved address never changes this order.
@@ -211,6 +215,7 @@ export async function placeOrder(
 
   const kitchenStatus = await getKitchenOrderStatus(supabase, kitchenId);
   if (kitchenStatus === "blocked") return { ok: false, message: UNAVAILABLE_ORDER_MESSAGE };
+  if (kitchenStatus === "paused") return { ok: false, message: PAUSED_ORDER_MESSAGE };
   if (kitchenStatus !== "open") return { ok: false, message: "This kitchen isn't accepting orders right now." };
 
   let savedAddress: { postal_code: string; address_line: string; unit: string | null; notes: string | null } | null = null;
@@ -265,21 +270,29 @@ export async function placeOrder(
   // placing a line with picks here would drop them (and their price).
   if (items.some(hasOptions)) return { ok: false, message: ADDONS_NOT_LIVE };
 
-  const { data: menuItems, error: menuError } = await supabase
-    .from("menu_items")
-    .select("id, name, price")
-    .eq("kitchen_id", kitchenId)
-    .in(
-      "id",
-      items.map((i) => i.menuItemId)
-    );
+  // The kitchen was checked above (blocked / paused / not live). Each dish is
+  // read with menu_items.sold_out; only when that column doesn't exist yet
+  // (42703, so nothing can be sold out) is it read without. Any other error
+  // means it can't be checked, and nothing is placed.
+  const readMenu = (columns: string) =>
+    supabase
+      .from("menu_items")
+      .select(columns)
+      .eq("kitchen_id", kitchenId)
+      .in(
+        "id",
+        items.map((i) => i.menuItemId)
+      )
+      .then(({ data, error }) => ({ data: data as unknown as { id: string; name: string; price: number; sold_out?: boolean | null }[] | null, error }));
+  let { data: menuItems, error: menuError } = await readMenu("id, name, price, sold_out");
+  if (menuError?.code === "42703") ({ data: menuItems, error: menuError } = await readMenu("id, name, price"));
   if (menuError) return { ok: false, message: `Couldn't load menu: ${menuError.message}` };
 
   const menuById = new Map((menuItems ?? []).map((m) => [m.id, m]));
   const orderItems = [];
   for (const i of items) {
     const menuItem = menuById.get(i.menuItemId);
-    if (!menuItem) return { ok: false, message: "One of the items in your cart is no longer available." };
+    if (!menuItem || menuItem.sold_out === true) return { ok: false, message: ITEM_UNAVAILABLE };
     orderItems.push({ menu_item_id: menuItem.id, name: menuItem.name, price: menuItem.price, quantity: i.quantity });
   }
 
