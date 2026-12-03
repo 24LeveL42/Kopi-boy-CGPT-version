@@ -35,19 +35,21 @@ installed separately; this app only reads and calls it.
   cancelled/rejected. Finished pickup orders get Remove / Clear past orders
   and the rating picker, like delivered orders.
 
-## Database rules that still assume delivery
+## Database rules for finished pickup orders (installed)
 
-These copies in this repo only treat an order as finished when a
-delivery_request is 'completed', so a collected pickup order is refused:
+These accept a collected pickup order (`fulfilment = 'pickup'` and
+`collected_at` set) as finished, alongside cancelled/rejected orders and
+completed deliveries. They are installed on the live database (the copies in
+docs/supabase-clear-orders.sql and docs/supabase-schema.sql predate this):
 
-- `public.hide_my_order` and `public.hide_all_my_past_orders`
-  (docs/supabase-clear-orders.sql): "Remove" answers "Only finished orders
-  can be removed."; "Clear all" silently skips collected pickup orders.
-- `public.order_ratable` (docs/supabase-schema.sql section 31), used by the
-  ratings insert policy "Customers can rate their own delivered orders":
-  rating a collected pickup order is refused.
-- `public.archive_old_customer_orders` (schema section 27): collected
-  pickup orders are never archived by the 10-order cap.
+- `public.hide_my_order` and `public.hide_all_my_past_orders`: "Remove" and
+  "Clear all past orders" on the order list.
+- `public.order_ratable` (ratings insert policy): rating a collected order.
+- `public.archive_old_customer_orders`: the 10-order history cap.
 
-Each needs `or (o.fulfilment = 'pickup' and o.collected_at is not null)`
-next to the completed-delivery check, if the live versions don't have it yet.
+## Order list
+
+/orders reads `select("*, kitchens(business_name), delivery_requests(*)")`,
+so fulfilment and collected_at always arrive (and a database without them
+still works). The status line is the order page's getStage (pickup wording),
+and isOrderFinished decides Remove / Clear all past orders.

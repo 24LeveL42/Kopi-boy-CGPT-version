@@ -244,3 +244,28 @@ describe("loadPickupAddress", () => {
     await expect(loadPickupAddress(supabaseWith(new Error("network")) as never, ORDER_ID)).resolves.toBeNull();
   });
 });
+
+describe("hideMyOrder / hideAllMyPastOrders — collected pickup orders", () => {
+  function rpcClient(result: { data: unknown; error: unknown }) {
+    return {
+      auth: { getUser: vi.fn(async () => ({ data: { user: { id: "customer-1" } } })) },
+      rpc: vi.fn(async () => result),
+    };
+  }
+
+  it("hands the order straight to hide_my_order (the database decides finished), and reports success", async () => {
+    const { hideMyOrder } = await import("@/lib/order-actions");
+    const sb = rpcClient({ data: true, error: null });
+    vi.mocked(createClient).mockResolvedValue(sb as never);
+    await expect(hideMyOrder(ORDER_ID)).resolves.toEqual({ ok: true });
+    expect(sb.rpc).toHaveBeenCalledWith("hide_my_order", { p_order_id: ORDER_ID });
+  });
+
+  it("Clear all calls hide_all_my_past_orders", async () => {
+    const { hideAllMyPastOrders } = await import("@/lib/order-actions");
+    const sb = rpcClient({ data: 2, error: null });
+    vi.mocked(createClient).mockResolvedValue(sb as never);
+    await expect(hideAllMyPastOrders()).resolves.toEqual({ ok: true });
+    expect(sb.rpc).toHaveBeenCalledWith("hide_all_my_past_orders");
+  });
+});
