@@ -9,6 +9,7 @@ import { PAUSED_ORDER_MESSAGE, UNAVAILABLE_ORDER_MESSAGE } from "@/lib/kitchen-a
 import { canAddAddress, isAddressId, validateAddressDetails, validateAddressInput } from "@/lib/addresses";
 import { validateScheduledFor } from "@/lib/delivery-time";
 import { isUuid } from "@/lib/order-push";
+import { PICKUP_UNAVAILABLE } from "@/lib/fulfilment";
 import {
   ADDON_UNAVAILABLE,
   ADD_ON_ERRORS,
@@ -46,6 +47,8 @@ export interface PlaceOrderOptions {
  * or empty for As soon as possible — re-checked here against the server clock.
  */
 export interface OrderDelivery {
+  /** Left out (or "delivery") for a delivery, exactly as before self collect. */
+  fulfilment?: "delivery";
   deliveryType: DeliveryType;
   scheduledFor?: string | null;
   addressId?: string | null;
@@ -54,6 +57,17 @@ export interface OrderDelivery {
   notes?: string | null;
   saveAddress?: boolean;
   saveLabel?: string;
+}
+
+/**
+ * Self collect: the customer picks the food up at the kitchen and pays there.
+ * No address, postal code, coordinates or delivery fee — only an optional
+ * pickup time (`scheduledFor`, same rules as delivery) and a note.
+ */
+export interface PickupOrder {
+  fulfilment: "pickup";
+  scheduledFor?: string | null;
+  notes?: string | null;
 }
 
 const SAVED_ADDRESS_MISSING = "That saved address couldn't be found. Please choose another one.";
@@ -115,22 +129,25 @@ async function placeOrderThroughRpc(args: {
   items: CartLineInput[];
   delivery: Record<string, unknown>;
   options: PlaceOrderOptions | undefined;
+  /** Self collect: p_expected carries food_total only, and any price change has no delivery fee. */
+  pickup?: boolean;
 }): Promise<PlaceOrderResult | null> {
   const admin = createAdminClient();
   if (!admin) return null;
 
+  const expected = expectedPricing(args.options?.expected);
   const { data, error } = await admin.rpc("place_order", {
     p_customer_id: args.customerId,
     p_kitchen_id: args.kitchenId,
     p_items: toRpcItems(args.items),
     p_delivery: args.delivery,
-    p_expected: expectedPricing(args.options?.expected),
+    p_expected: expected && args.pickup ? { food_total: expected.food_total } : expected,
     p_request_id: isUuid(args.options?.requestId) ? args.options.requestId : null,
   });
   if (error?.code === "PGRST202") return null;
   if (error) {
     if (error.message.includes("pricing_changed")) {
-      const change = parsePricingChange(error.details);
+      const change = parsePricingChange(error.details, { pickup: args.pickup });
       return change ? { ok: false, message: PRICING_CHANGED_MESSAGE, pricingChanged: change } : { ok: false, message: PRICING_CHANGED_MESSAGE };
     }
     const known = PLACE_ORDER_ERRORS.find(([name]) => error.message.includes(name));
@@ -180,7 +197,7 @@ async function placeOrderThroughRpc(args: {
 export async function placeOrder(
   kitchenId: string,
   items: CartLineInput[],
-  delivery: OrderDelivery,
+  delivery: OrderDelivery | PickupOrder,
   options?: PlaceOrderOptions
 ): Promise<PlaceOrderResult> {
   if (items.length === 0) return { ok: false, message: "Your cart is empty." };
@@ -190,6 +207,7 @@ export async function placeOrder(
     }
     if (!hasValidOptionIds(item)) return { ok: false, message: ADDON_UNAVAILABLE };
   }
+  if (delivery?.fulfilment === "pickup") return placePickupOrder(kitchenId, items, delivery, options);
   if (!isDeliveryType(delivery?.deliveryType)) return { ok: false, message: "Choose Normal or Express delivery." };
   const schedule = validateScheduledFor(delivery.scheduledFor, new Date());
   if (!schedule.ok) return schedule;
@@ -325,6 +343,52 @@ export async function placeOrder(
   if (itemsError) return { ok: false, message: `Couldn't save order items: ${itemsError.message}` };
 
   return finish(order.id);
+}
+
+/**
+ * Self collect through place_order: p_delivery is {"fulfilment":"pickup"}
+ * plus the optional pickup time and note — never a delivery type, postal
+ * code, coordinates or address, so no OneMap lookup or quote_delivery runs.
+ * The delivery fee is 0 and p_expected is the food total alone. The kitchen
+ * checks (blocked / paused / not live) are the same as for delivery. The old
+ * insert path can't record a pickup, so without place_order it is refused
+ * rather than placed as a delivery.
+ */
+async function placePickupOrder(
+  kitchenId: string,
+  items: CartLineInput[],
+  pickup: PickupOrder,
+  options: PlaceOrderOptions | undefined
+): Promise<PlaceOrderResult> {
+  const schedule = validateScheduledFor(pickup.scheduledFor, new Date());
+  if (!schedule.ok) return schedule;
+  const details = validateAddressDetails(null, pickup.notes);
+  if (!details.ok) return details;
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, message: "Please sign in to place an order." };
+
+  const kitchenStatus = await getKitchenOrderStatus(supabase, kitchenId);
+  if (kitchenStatus === "blocked") return { ok: false, message: UNAVAILABLE_ORDER_MESSAGE };
+  if (kitchenStatus === "paused") return { ok: false, message: PAUSED_ORDER_MESSAGE };
+  if (kitchenStatus !== "open") return { ok: false, message: "This kitchen isn't accepting orders right now." };
+
+  const placed = await placeOrderThroughRpc({
+    customerId: user.id,
+    kitchenId,
+    items,
+    delivery: {
+      fulfilment: "pickup",
+      ...(schedule.scheduledFor ? { scheduled_for: schedule.scheduledFor } : {}),
+      ...(details.notes ? { notes: details.notes } : {}),
+    },
+    options,
+    pickup: true,
+  });
+  return placed ?? { ok: false, message: PICKUP_UNAVAILABLE };
 }
 
 /**

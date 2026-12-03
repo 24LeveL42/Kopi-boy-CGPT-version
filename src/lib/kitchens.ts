@@ -290,6 +290,35 @@ export async function loadOrderPaynow(supabase: ServerSupabase, orderId: string,
   return old.error ? null : (old.data ?? null);
 }
 
+export interface PickupAddress {
+  business_address: string;
+  postal_code: string | null;
+}
+
+/**
+ * The kitchen's street address for a self collect order, from
+ * get_pickup_address(): only for that order's own signed-in customer, and
+ * only once the order is accepted and fulfilment = 'pickup' — zero rows
+ * otherwise. This is the ONLY way the Customer app ever shows a kitchen's
+ * street address (everywhere else: "Postal sector NN"). Any error, a missing
+ * function or an empty address is null: the page then shows the postal
+ * sector only.
+ */
+export async function loadPickupAddress(supabase: ServerSupabase, orderId: string): Promise<PickupAddress | null> {
+  try {
+    const { data, error } = await supabase.rpc("get_pickup_address", { p_order_id: orderId });
+    if (error) return null;
+    // A set-returning function comes back as an array (untyped rpc(), hence the cast).
+    const row = (data as { business_address?: unknown; postal_code?: unknown }[] | null)?.[0];
+    const address = typeof row?.business_address === "string" ? row.business_address.trim() : "";
+    if (!address) return null;
+    const postal = typeof row?.postal_code === "string" && row.postal_code.trim() ? row.postal_code.trim() : null;
+    return { business_address: address, postal_code: postal };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Whether a kitchen can take a new order, read fresh from the database —
  * never from anything the browser sends. "blocked" is HQ's block

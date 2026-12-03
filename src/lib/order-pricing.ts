@@ -155,8 +155,11 @@ export function pricingChangedPrompt(change: PricingChange): string {
   return `The price of your order has changed.\n\nNew total: $${change.total.toFixed(2)}${deal}\n\nPlace your order at this price?`;
 }
 
-/** Reads the JSON place_order puts in the pricing_changed error's DETAIL. */
-export function parsePricingChange(details: string | null | undefined): PricingChange | null {
+/**
+ * Reads the JSON place_order puts in the pricing_changed error's DETAIL.
+ * `pickup`: a self collect order has no delivery fee, whatever DETAIL says.
+ */
+export function parsePricingChange(details: string | null | undefined, { pickup = false }: { pickup?: boolean } = {}): PricingChange | null {
   if (!details) return null;
   let raw: unknown;
   try {
@@ -165,7 +168,7 @@ export function parsePricingChange(details: string | null | undefined): PricingC
     return null;
   }
   const pricing = parseOrderPricing(raw);
-  const deliveryFee = finite((raw as Record<string, unknown>).delivery_fee);
+  const deliveryFee = pickup ? 0 : finite((raw as Record<string, unknown>).delivery_fee);
   if (!pricing || !Number.isFinite(deliveryFee) || deliveryFee < 0) return null;
   return { ...pricing, deliveryFee, total: Math.round((pricing.foodTotal + deliveryFee) * 100) / 100 };
 }

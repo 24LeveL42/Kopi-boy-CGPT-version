@@ -24,7 +24,8 @@ import { DELIVERY_TYPE_LABEL, isDeliveryType } from "@/lib/delivery-types";
 import { asapArrivalEstimate } from "@/lib/delivery-time";
 import { formatDealAmount, orderDiscount, orderFoodTotal } from "@/lib/order-pricing";
 import { describeOptions } from "@/lib/cart-lines";
-import { loadOrderPaynow } from "@/lib/kitchens";
+import { formatKitchenArea, loadOrderPaynow, loadPickupAddress, type PickupAddress } from "@/lib/kitchens";
+import { PICKUP_COLLECT_TEXT, PICKUP_NOT_COLLECTED, PICKUP_NOT_COLLECTED_MESSAGE, PICKUP_PAYMENT_TEXT, isPickup } from "@/lib/fulfilment";
 
 export interface OrderRow {
   id: string;
@@ -65,6 +66,10 @@ export interface OrderRow {
   cancel_reason?: string | null;
   /** Set when the screenshot was deleted after the retention period. */
   payment_proof_removed_at?: string | null;
+  /** Self collect: 'delivery' (default) or 'pickup'. Absent/unknown = delivery (src/lib/fulfilment.ts). */
+  fulfilment?: string | null;
+  /** Set by the cook when a pickup order is handed over (and paid). */
+  collected_at?: string | null;
 }
 
 interface OrderItemRow {
@@ -149,13 +154,38 @@ export function pickActiveDelivery(deliveries: DeliveryRequestRow[]): DeliveryRe
  * order_status stays 'accepted'). The same rule as hide_my_order /
  * hide_all_my_past_orders (docs/supabase-clear-orders.sql) and the archive
  * cap (schema section 27): only these may be removed from the order list.
+ * A self collect order is finished once collected (orders.collected_at); it
+ * never has a delivery_request.
  */
-export function isOrderFinished(order: Pick<OrderRow, "order_status">, deliveries: DeliveryRequestRow[]): boolean {
-  return (
-    order.order_status === "cancelled" ||
-    order.order_status === "rejected" ||
-    deliveries.some((d) => d.status === "completed")
-  );
+export function isOrderFinished(
+  order: Pick<OrderRow, "order_status" | "fulfilment" | "collected_at">,
+  deliveries: DeliveryRequestRow[]
+): boolean {
+  if (order.order_status === "cancelled" || order.order_status === "rejected") return true;
+  if (isPickup(order)) return Boolean(order.collected_at);
+  return deliveries.some((d) => d.status === "completed");
+}
+
+/** The red line for a cancelled order, by orders.cancel_reason. */
+function cancelledMessage(cancelReason: string | null | undefined): string {
+  if (cancelReason === NOT_PAID_IN_TIME) return "Cancelled — payment not received in time";
+  if (cancelReason === PICKUP_NOT_COLLECTED) return PICKUP_NOT_COLLECTED_MESSAGE;
+  return "Order was cancelled";
+}
+
+/**
+ * Self collect stages: Waiting for kitchen -> Accepted -> Preparing -> Ready
+ * for pickup -> Collected. No rider: delivery_requests are ignored.
+ */
+function getPickupStage(order: OrderRow): Stage {
+  if (order.collected_at) return { message: "Collected", at: order.collected_at, tone: "success", position: 3 };
+  if (order.order_status === "accepted") {
+    if (order.preparation_status === "ready") return { message: "Ready for pickup", at: order.ready_at, tone: "success", position: 2 };
+    if (order.preparation_status === "preparing") return { message: "Preparing", at: order.decided_at, tone: "warning", position: 1 };
+    // 0.5: Accepted is done, Preparing isn't reached yet.
+    return { message: "Accepted", at: order.decided_at, tone: "warning", position: 0.5 };
+  }
+  return { message: "Waiting for kitchen to accept", at: order.created_at, tone: "warning", position: -1 };
 }
 
 /**
@@ -169,12 +199,12 @@ export function isOrderFinished(order: Pick<OrderRow, "order_status">, deliverie
  */
 export function getStage(order: OrderRow, activeDelivery: DeliveryRequestRow | null): Stage {
   if (order.order_status === "cancelled") {
-    const message = order.cancel_reason === NOT_PAID_IN_TIME ? "Cancelled — payment not received in time" : "Order was cancelled";
-    return { message, at: order.decided_at, tone: "danger", position: null };
+    return { message: cancelledMessage(order.cancel_reason), at: order.decided_at, tone: "danger", position: null };
   }
   if (order.order_status === "rejected") {
     return { message: "Order was rejected", at: order.decided_at, tone: "danger", position: null };
   }
+  if (isPickup(order)) return getPickupStage(order);
   if (activeDelivery?.status === "completed") {
     return { message: "Delivered", at: activeDelivery.completed_at, tone: "success", position: 4 };
   }
@@ -221,6 +251,9 @@ export function getHeader(
       subtitle: "Your payment wasn't received in time, so this order was cancelled.",
       failed: true,
     };
+  }
+  if (orderStatus === "cancelled" && cancelReason === PICKUP_NOT_COLLECTED) {
+    return { title: "Order cancelled", subtitle: PICKUP_NOT_COLLECTED_MESSAGE, failed: true };
   }
   if (orderStatus === "cancelled") {
     return { title: "Order cancelled", subtitle: "The kitchen won't prepare this order.", failed: true };
@@ -297,13 +330,14 @@ export default async function OrderConfirmationPage({
   ]);
 
   if (!order) notFound();
+  const pickup = isPickup(order);
 
   const [{ data: kitchen }, { data: items }, { data: deliveries }, { count: supportMessageCount }] = await Promise.all([
-    supabase
+    pickup ? loadPickupKitchen(supabase, order.kitchen_id) : supabase
       .from("kitchens")
       .select("business_name")
       .eq("id", order.kitchen_id)
-      .maybeSingle<{ business_name: string }>(),
+      .maybeSingle<{ business_name: string; postal_sector?: string | null }>(),
     loadOrderItems(supabase, id),
     // "*" (same reason as the orders query above): picked_up_at only exists
     // once the Partner's pickup migration has run, and naming it would fail
@@ -326,9 +360,17 @@ export default async function OrderConfirmationPage({
 
   // PayNow is only handed out once the cook accepts (get_order_paynow); before
   // that the page just says "pay the cook via PayNow once accepted".
-  const paynow = user && order.order_status === "accepted" ? await loadOrderPaynow(supabase, id, order.kitchen_id) : null;
+  // Self collect is paid at the shop: no PayNow details are fetched for it.
+  const paynow = user && !pickup && order.order_status === "accepted" ? await loadOrderPaynow(supabase, id, order.kitchen_id) : null;
+  // The kitchen's street address, for self collect only, and only once the
+  // order is accepted (get_pickup_address enforces both; zero rows otherwise).
+  const pickupAddress: PickupAddress | null =
+    user && pickup && order.order_status === "accepted" ? await loadPickupAddress(supabase, id) : null;
+  const kitchenArea = formatKitchenArea(kitchen?.postal_sector);
 
-  const activeDelivery = pickActiveDelivery(deliveries ?? []);
+  // A self collect order never has a rider: no delivery_request counts for it,
+  // so the rider card, live map, chat and proof photo all stay hidden.
+  const activeDelivery = pickup ? null : pickActiveDelivery(deliveries ?? []);
   const stage = getStage(order, activeDelivery);
   const stageTimestamp = formatTimestamp(stage.at);
   const header = getHeader(order.order_status, kitchen?.business_name ?? "The kitchen", order.cancel_reason);
@@ -389,7 +431,8 @@ export default async function OrderConfirmationPage({
   // Rating (schema §31): only for a delivered order. `ratingLoaded` is false
   // if the ratings table doesn't exist yet — then show neither the picker
   // (it could only fail) nor a rating.
-  const isDelivered = activeDelivery?.status === "completed" && !header.failed;
+  // A self collect order can be rated once collected, like a delivered one.
+  const isDelivered = !header.failed && (pickup ? Boolean(order.collected_at) : activeDelivery?.status === "completed");
   let ratingLoaded = false;
   let myStars: number | null = null;
   if (isDelivered && user) {
@@ -398,17 +441,18 @@ export default async function OrderConfirmationPage({
     myStars = data?.stars ?? null;
   }
 
-  const deliveryFee = order.delivery_fee_estimate ?? null;
+  const deliveryFee = pickup ? null : (order.delivery_fee_estimate ?? null);
   const discount = orderDiscount(order);
   const total = orderFoodTotal(order) + (deliveryFee ?? 0);
-  const deliveryTypeLabel = isDeliveryType(order.delivery_type) ? DELIVERY_TYPE_LABEL[order.delivery_type] : null;
-  const deliveryDistanceKm = order.delivery_distance_km != null ? Number(order.delivery_distance_km) : null;
+  const deliveryTypeLabel = !pickup && isDeliveryType(order.delivery_type) ? DELIVERY_TYPE_LABEL[order.delivery_type] : null;
+  const deliveryDistanceKm = !pickup && order.delivery_distance_km != null ? Number(order.delivery_distance_km) : null;
   const scheduledFor = formatTimestamp(order.scheduled_for ?? null);
-  const arrival = header.failed ? null : asapArrivalEstimate(order, activeDelivery?.status === "completed");
+  const arrival = header.failed || pickup ? null : asapArrivalEstimate(order, activeDelivery?.status === "completed");
 
   // Pay-and-upload card once the cook accepts. Uploading needs a signed-in
-  // customer; without one the old one-line payment message stays.
-  const paymentState = getPaymentProofState(order);
+  // customer; without one the old one-line payment message stays. Never for
+  // self collect: it is paid at the shop, with no screenshot and no deadline.
+  const paymentState = pickup ? null : getPaymentProofState(order);
   const showPaymentCard = paymentState === "paid" || (paymentState !== null && Boolean(user));
   let paymentProofUrl: string | null = null;
   if (showPaymentCard && paymentState === "sent" && order.payment_proof_path) {
@@ -418,8 +462,7 @@ export default async function OrderConfirmationPage({
     paymentProofUrl = signed?.signedUrl ?? null;
   }
 
-  const isSettled =
-    order.order_status === "cancelled" || order.order_status === "rejected" || activeDelivery?.status === "completed";
+  const isSettled = isOrderFinished(order, deliveries ?? []);
 
   // Same window the messages table's order_chat_participant() RLS check
   // enforces (accepted delivery, order not cancelled/rejected) — see
@@ -445,7 +488,7 @@ export default async function OrderConfirmationPage({
             {header.subtitle}
           </p>
 
-          <OrderProgress position={stage.position} />
+          <OrderProgress position={stage.position} variant={pickup ? "pickup" : "delivery"} />
 
           <p
             className="mt-4 inline-block rounded-full px-3 py-1 text-xs font-semibold"
@@ -480,6 +523,14 @@ export default async function OrderConfirmationPage({
               , so you can add it there any time.
             </p>
           )}
+          {pickup && !header.failed && !order.collected_at && (
+            <PickupDetails
+              address={pickupAddress}
+              accepted={order.order_status === "accepted"}
+              kitchenName={kitchen?.business_name ?? "the kitchen"}
+              area={kitchenArea}
+            />
+          )}
           {/* After the first order, never on a first visit: this page only exists once one is placed. */}
           {user && !header.failed && <PushPrompt />}
           {rider && <RiderCard rider={rider} />}
@@ -505,8 +556,10 @@ export default async function OrderConfirmationPage({
               proofRemoved={Boolean(order.payment_proof_removed_at)}
             />
           ) : !header.failed && (
-            <p className="mt-1.5 text-xs" style={{ color: "var(--kb-ink-soft)" }}>
-              {getPaymentMessage(order.payment_status, paynow?.paynow_type ?? null, paynow?.paynow_value ?? null)}
+            <p data-testid="order-payment-line" className="mt-1.5 text-xs" style={{ color: "var(--kb-ink-soft)" }}>
+              {pickup
+                ? order.payment_status === "paid" ? "Payment received" : PICKUP_PAYMENT_TEXT
+                : getPaymentMessage(order.payment_status, paynow?.paynow_type ?? null, paynow?.paynow_value ?? null)}
             </p>
           )}
 
@@ -543,6 +596,12 @@ export default async function OrderConfirmationPage({
                 <span>{formatDealAmount(discount)}</span>
               </div>
             )}
+            {pickup && (
+              <div data-testid="order-fulfilment" className="flex items-center justify-between text-sm" style={{ color: "var(--kb-ink-soft)" }}>
+                <span>Fulfilment</span>
+                <span>Self collect</span>
+              </div>
+            )}
             {deliveryTypeLabel && (
               <div data-testid="order-delivery-type" className="flex items-center justify-between text-sm" style={{ color: "var(--kb-ink-soft)" }}>
                 <span>Delivery</span>
@@ -553,7 +612,7 @@ export default async function OrderConfirmationPage({
               <span>When</span>
               <span>{scheduledFor ? `Scheduled · ${scheduledFor}` : "As soon as possible"}</span>
             </div>
-            {order.delivery_address_line && (
+            {!pickup && order.delivery_address_line && (
               <div data-testid="order-delivery-address" className="text-sm" style={{ color: "var(--kb-ink-soft)" }}>
                 <div className="flex justify-between gap-4">
                   <span className="shrink-0">Deliver to</span>
@@ -565,7 +624,7 @@ export default async function OrderConfirmationPage({
                 {order.delivery_notes && <p className="mt-1 text-right text-xs">Note: {order.delivery_notes}</p>}
               </div>
             )}
-            {order.customer_postal_code && (
+            {!pickup && order.customer_postal_code && (
               <div data-testid="order-postal-code" className="flex items-center justify-between text-sm" style={{ color: "var(--kb-ink-soft)" }}>
                 <span>Delivery postal code</span>
                 <span>{order.customer_postal_code}</span>
@@ -606,6 +665,63 @@ export default async function OrderConfirmationPage({
           </Link>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The kitchen's postal sector for a self collect order. A failure (or no
+ * postal_sector column yet) falls back to the name alone, as before.
+ */
+async function loadPickupKitchen(supabase: Awaited<ReturnType<typeof createClient>>, kitchenId: string) {
+  const withSector = await supabase
+    .from("kitchens")
+    .select("business_name, postal_sector")
+    .eq("id", kitchenId)
+    .maybeSingle<{ business_name: string; postal_sector?: string | null }>();
+  if (!withSector.error) return withSector;
+  return supabase.from("kitchens").select("business_name").eq("id", kitchenId).maybeSingle<{ business_name: string; postal_sector?: string | null }>();
+}
+
+/**
+ * Where to collect a self collect order. Before the kitchen accepts: only its
+ * postal sector. Once accepted: the street address from get_pickup_address.
+ */
+export function PickupDetails({
+  address,
+  accepted,
+  kitchenName,
+  area,
+}: {
+  address: PickupAddress | null;
+  accepted: boolean;
+  kitchenName: string;
+  area: string | null;
+}) {
+  return (
+    <div data-testid="pickup-details" className="mt-4 rounded-xl p-3 text-left text-sm" style={{ background: "var(--kb-cream)" }}>
+      <p className="font-semibold">Self collect from {kitchenName}</p>
+      {address ? (
+        <p data-testid="pickup-address" className="mt-1">
+          {address.business_address}
+          {address.postal_code && <span className="block">Postal code {address.postal_code}</span>}
+        </p>
+      ) : (
+        area && (
+          <p data-testid="pickup-area" className="mt-1">
+            {area}
+          </p>
+        )
+      )}
+      {accepted ? (
+        <p data-testid="pickup-collect" className="mt-2 font-semibold">
+          {PICKUP_COLLECT_TEXT}
+        </p>
+      ) : (
+        <p className="mt-2 text-xs" style={{ color: "var(--kb-ink-soft)" }}>
+          The pickup address appears here once the kitchen accepts your order.
+        </p>
+      )}
     </div>
   );
 }

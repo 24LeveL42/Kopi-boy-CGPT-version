@@ -9,6 +9,7 @@
  * details — only a short title, one line, and the order's own page.
  */
 import { NOT_PAID_IN_TIME, paymentWindowText } from "@/lib/payment-proof";
+import { PICKUP_NOT_COLLECTED, PICKUP_NOT_COLLECTED_MESSAGE } from "@/lib/fulfilment";
 
 export const ORDER_PUSH_EVENTS = [
   "order_accepted",
@@ -29,6 +30,11 @@ export function orderAcceptedBody(paymentWindowMinutes: number | null): string {
 
 /** order_cancelled when the auto-cancel job cancelled it (orders.cancel_reason = 'not_paid_in_time'). */
 export const NOT_PAID_IN_TIME_BODY = "Your order was cancelled because your payment wasn't received in time.";
+
+/** Self collect: no PayNow proof, no deadline — the customer pays at the shop. */
+export const PICKUP_ACCEPTED_BODY = "Your order was accepted. Collect it and pay at the shop.";
+/** Self collect: the cook marks it paid when the food is handed over. */
+export const PICKUP_PAID_BODY = "Payment received. Enjoy your food!";
 
 /** The default line per event; order_accepted's minutes and an unpaid cancel are filled in by buildOrderPushPayload. */
 export const ORDER_PUSH_MESSAGES: Record<OrderPushEvent, { title: string; body: string }> = {
@@ -82,6 +88,8 @@ export function isUuid(value: unknown): value is string {
 export interface OrderPushDetails {
   paymentWindowMinutes?: number | null;
   cancelReason?: string | null;
+  /** orders.fulfilment; anything but 'pickup' is a delivery. */
+  fulfilment?: string | null;
 }
 
 /** The push for an event, or null when the event isn't one that sends a push. */
@@ -89,8 +97,11 @@ export function buildOrderPushPayload(event: unknown, orderId: string, details: 
   if (!isOrderPushEvent(event) || !isUuid(orderId)) return null;
   const { title } = ORDER_PUSH_MESSAGES[event];
   let { body } = ORDER_PUSH_MESSAGES[event];
-  if (event === "order_accepted") body = orderAcceptedBody(details.paymentWindowMinutes ?? null);
+  const pickup = details.fulfilment === "pickup";
+  if (event === "order_accepted") body = pickup ? PICKUP_ACCEPTED_BODY : orderAcceptedBody(details.paymentWindowMinutes ?? null);
+  if (event === "payment_received" && pickup) body = PICKUP_PAID_BODY;
   if (event === "order_cancelled" && details.cancelReason === NOT_PAID_IN_TIME) body = NOT_PAID_IN_TIME_BODY;
+  if (event === "order_cancelled" && details.cancelReason === PICKUP_NOT_COLLECTED) body = PICKUP_NOT_COLLECTED_MESSAGE;
   return {
     title,
     body,

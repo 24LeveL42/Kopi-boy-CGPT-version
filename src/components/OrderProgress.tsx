@@ -12,6 +12,9 @@ import type { ReactNode } from "react";
  *
  * Computed by getStage in app/orders/[id]/page.tsx so the bar and the text
  * message under it always come from the same precedence chain.
+ *
+ * Self collect orders use their own 4 steps (PICKUP_STEPS): 0.5 = accepted,
+ * 1 = preparing, 2 = ready for pickup, 3 = collected.
  */
 export type ProgressPosition = number | null;
 
@@ -85,21 +88,48 @@ const STEPS: Step[] = [
   },
 ];
 
+const PICKUP_STEPS: Step[] = [
+  { ...STEPS[0], label: "Accepted" },
+  STEPS[1],
+  {
+    label: "Ready for pickup",
+    icon: (
+      <svg {...ICON_PROPS}>
+        <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+        <path d="M3 6h18" />
+        <path d="M16 10a4 4 0 0 1-8 0" />
+      </svg>
+    ),
+  },
+  {
+    label: "Collected",
+    icon: (
+      <svg {...ICON_PROPS}>
+        <polyline points="4 12 9 17 20 6" />
+      </svg>
+    ),
+  },
+];
+
+export type ProgressVariant = "delivery" | "pickup";
+
+const STEPS_BY_VARIANT: Record<ProgressVariant, Step[]> = { delivery: STEPS, pickup: PICKUP_STEPS };
+
 type StepState = "done" | "current" | "upcoming";
 
 /**
  * A stage strictly behind the position is done, the one the position sits on
  * is in progress (except the last, which is simply done), the rest are ahead.
  */
-export function getStepState(index: number, position: number): StepState {
+export function getStepState(index: number, position: number, stepCount = STEPS.length): StepState {
   if (index < position) return "done";
-  if (index === position) return index === STEPS.length - 1 ? "done" : "current";
+  if (index === position) return index === stepCount - 1 ? "done" : "current";
   return "upcoming";
 }
 
 /** Share (0-1) of the connecting line that is filled green. */
-export function getLineFill(position: number): number {
-  return Math.min(Math.max(position, 0) / (STEPS.length - 1), 1);
+export function getLineFill(position: number, stepCount = STEPS.length): number {
+  return Math.min(Math.max(position, 0) / (stepCount - 1), 1);
 }
 
 const TRACK_COLOR = "rgba(11,27,52,0.12)";
@@ -116,29 +146,30 @@ const STATE_HINT: Record<StepState, string> = {
   upcoming: "not yet reached",
 };
 
-export function OrderProgress({ position }: { position: ProgressPosition }) {
+export function OrderProgress({ position, variant = "delivery" }: { position: ProgressPosition; variant?: ProgressVariant }) {
+  const steps = STEPS_BY_VARIANT[variant];
   // Cancelled / rejected: no happy-path bar at all. The page header carries
   // the failure state (red X + "Order cancelled"/"Order declined").
   if (position === null) return null;
 
   return (
-    <ol aria-label="Order progress" className="relative mt-5 flex">
+    <ol aria-label="Order progress" data-variant={variant} className="relative mt-5 flex">
       {/* Grey track spans the first icon's centre to the last one's; the green
           fill grows over it. Icons sit above (z-10) so they cover the ends. */}
       <div
         aria-hidden
-        className="absolute left-[10%] right-[10%] top-5 h-1 -translate-y-1/2 rounded-full"
+        className={`absolute ${steps.length === 4 ? "left-[12.5%] right-[12.5%]" : "left-[10%] right-[10%]"} top-5 h-1 -translate-y-1/2 rounded-full`}
         style={{ background: TRACK_COLOR }}
       >
         <div
           data-testid="progress-fill"
           className="h-full rounded-full transition-[width] duration-500 ease-out"
-          style={{ width: `${getLineFill(position) * 100}%`, background: "var(--kb-green-deep)" }}
+          style={{ width: `${getLineFill(position, steps.length) * 100}%`, background: "var(--kb-green-deep)" }}
         />
       </div>
 
-      {STEPS.map((step, i) => {
-        const state = getStepState(i, position);
+      {steps.map((step, i) => {
+        const state = getStepState(i, position, steps.length);
         return (
           <li
             key={step.label}

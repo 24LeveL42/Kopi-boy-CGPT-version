@@ -86,16 +86,18 @@ export async function handleOrderPushWebhook(request: Request, deps: OrderPushDe
     .from("orders")
     .select("*")
     .eq("id", orderId)
-    .maybeSingle<{ customer_id: string; cancel_reason?: string | null }>();
+    .maybeSingle<{ customer_id: string; cancel_reason?: string | null; fulfilment?: string | null }>();
   if (orderError) {
     console.error("order push: loading order failed:", orderError);
     return json({ error: "Could not load order", code: orderError.code, message: orderError.message }, 500);
   }
   if (!order) return json({ skipped: "order not found" });
 
+  const pickup = order.fulfilment === "pickup";
   const payload = buildOrderPushPayload(event, orderId, {
-    paymentWindowMinutes: event === "order_accepted" ? await getPaymentWindowMinutes(admin) : null,
+    paymentWindowMinutes: event === "order_accepted" && !pickup ? await getPaymentWindowMinutes(admin) : null,
     cancelReason: order.cancel_reason ?? null,
+    fulfilment: order.fulfilment ?? null,
   })!;
 
   // Once-only: the first delivery of a change claims its key; a repeat (a
