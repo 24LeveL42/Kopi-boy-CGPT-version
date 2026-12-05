@@ -68,15 +68,37 @@ export const OPTIONAL_KITCHEN_COLUMNS = ["business_uen", "postal_sector", "is_bl
  * keeps working, minus that one field, until the migration runs.
  */
 export async function selectKitchens<R extends { error: { code?: string; message: string } | null }>(
-  run: (columns: string) => PromiseLike<R>
+  run: (columns: string) => PromiseLike<R>,
+  /** More optional columns for just this read (e.g. the kitchen page's logo_image), dropped the same way when missing. */
+  extraOptional: readonly string[] = []
 ): Promise<R> {
-  let optional = OPTIONAL_KITCHEN_COLUMNS;
+  let optional = [...OPTIONAL_KITCHEN_COLUMNS, ...extraOptional];
   for (;;) {
     const result = await run([...KITCHEN_COLUMNS, ...optional].join(", "));
     const message = result.error?.code === "42703" ? result.error.message : null;
     const missing = message ? optional.find((c) => message.includes(`.${c} `)) : undefined;
     if (!missing) return result;
     optional = optional.filter((c) => c !== missing);
+  }
+}
+
+/**
+ * The source for the small square shop icon on the kitchen page:
+ * kitchens.logo_image when it holds a usable URL, else the banner (hero),
+ * exactly as before the icon existed. Null, missing (column not installed
+ * yet), blank or unparseable values all fall back. The banner itself never
+ * uses logo_image.
+ */
+export function shopIconSrc(logoImage: unknown, hero: string): string {
+  if (typeof logoImage !== "string") return hero;
+  const url = logoImage.trim();
+  if (!url) return hero;
+  if (url.startsWith("/") && !url.startsWith("//")) return url;
+  try {
+    const { protocol } = new URL(url);
+    return protocol === "https:" || protocol === "http:" ? url : hero;
+  } catch {
+    return hero;
   }
 }
 

@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { MenuItemRow } from "@/components/MenuItemRow";
 import { CategoryPill, RegisteredBadge } from "@/components/KitchenBadges";
-import { formatKitchenArea, loadKitchenRegions, selectKitchens } from "@/lib/kitchens";
+import { formatKitchenArea, loadKitchenRegions, selectKitchens, shopIconSrc } from "@/lib/kitchens";
+import { ShopIcon } from "@/components/ShopIcon";
 import { RegionTag } from "@/components/RegionTag";
 import { BottomNav } from "@/components/BottomNav";
 import { categoryImage, normaliseCategory } from "@/lib/categories";
@@ -33,8 +34,8 @@ export default async function MerchantPage({ params }: { params: Promise<{ id: s
   const { id } = await params;
   const supabase = await createClient();
   const { data: kitchen } = await selectKitchens((columns) => supabase.from("kitchens").select(columns).eq("id", id).eq("is_live", true).maybeSingle<{
-    id: string; business_name: string; category: string | null; cuisine_type: string; description: string | null; postal_sector?: string | null; business_uen?: string | null; hero_image?: string | null; is_blocked?: boolean; accepting_orders?: boolean | null;
-  }>());
+    id: string; business_name: string; category: string | null; cuisine_type: string; description: string | null; postal_sector?: string | null; business_uen?: string | null; hero_image?: string | null; logo_image?: string | null; is_blocked?: boolean; accepting_orders?: boolean | null;
+  }>(), ["logo_image"]);
   if (!kitchen) notFound();
   const [menuRows, { data: ratingSummary }, { data: optionGroups }, regions] = await Promise.all([
     loadMenuItems(supabase, id),
@@ -62,12 +63,14 @@ export default async function MerchantPage({ params }: { params: Promise<{ id: s
   const cuisine = ({ chinese:"Chinese", halal:"Halal", indian:"Indian", western:"Western" } as Record<string,string>)[kitchen.cuisine_type] ?? kitchen.cuisine_type;
   const category = normaliseCategory(kitchen.category);
   const hero = kitchen.hero_image || categoryImage(category);
+  // The small icon: kitchens.logo_image when set (read only here, dropped if the column isn't installed yet), else the banner as before.
+  const icon = shopIconSrc(kitchen.logo_image, hero);
   return <div className="kb-app-shell min-h-screen pb-28">
     <section className="relative h-[280px] overflow-hidden sm:h-[330px]">
       <Image src={hero} alt="" fill sizes="100vw" className="object-cover" priority/><div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/15 to-black/10"/>
       <Link href="/" aria-label="Back" className="absolute left-4 top-4 z-10 grid h-11 w-11 place-items-center rounded-full bg-white/90 text-slate-900 shadow-lg">←</Link>
       <div className="absolute right-4 top-4 z-10 flex gap-2"><button className="grid h-11 w-11 place-items-center rounded-full bg-white/90 text-xl shadow-lg" aria-label="Share">↗</button><button className="grid h-11 w-11 place-items-center rounded-full bg-white/90 text-xl shadow-lg" aria-label="Favourite">♡</button></div>
-      <div className="absolute inset-x-0 bottom-0 mx-auto max-w-3xl p-5 sm:p-8"><div className="flex items-end gap-3"><div className="kb-merchant-avatar"><Image src={hero} alt="" fill sizes="68px" className="object-cover"/></div><div className="min-w-0"><h1 className="truncate text-2xl font-black tracking-tight text-white sm:text-3xl">{kitchen.business_name}</h1><p className="mt-1 text-sm text-white/80">{cuisine}{area?` · ${area}`:""} · Local seller</p></div></div></div>
+      <div className="absolute inset-x-0 bottom-0 mx-auto max-w-3xl p-5 sm:p-8"><div className="flex items-end gap-3"><ShopIcon src={icon} fallback={hero}/><div className="min-w-0"><h1 className="truncate text-2xl font-black tracking-tight text-white sm:text-3xl">{kitchen.business_name}</h1><p className="mt-1 text-sm text-white/80">{cuisine}{area?` · ${area}`:""} · Local seller</p></div></div></div>
     </section>
     <main className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
       {blocked&&<div role="status" className="mt-4 rounded-2xl bg-slate-200 p-4 text-sm font-semibold text-slate-700">This kitchen is currently unavailable. You can&apos;t place orders right now.</div>}
