@@ -127,6 +127,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .kb-unavailable-pill { display:inline-block; border-radius:999px; background:#e2e8f0; color:#334155; padding:4px 8px; font-size:10px; font-weight:800; line-height:1; white-space:nowrap; }
 .kb-card-new { position:absolute; left:12px; top:12px; border-radius:999px; background:#11a979; color:#fff; padding:6px 9px; font-size:9px; font-weight:950; letter-spacing:.08em; }
 .kb-card-heart { position:absolute; right:12px; top:10px; display:grid; width:34px; height:34px; place-items:center; border-radius:999px; background:rgba(255,255,255,.92); color:#4b4756; font-size:20px; box-shadow:0 4px 14px rgba(0,0,0,.12); }
+.kb-card-shop-icon { position:relative; width:32px; height:32px; flex:0 0 auto; overflow:hidden; border:1.5px solid #fff; border-radius:10px; background:#fff; box-shadow:0 4px 12px rgba(0,0,0,.2); }
 .kb-rating-pill { border-radius:999px; background:#fff; color:#171521; padding:6px 9px; font-size:10px; font-weight:950; box-shadow:0 4px 15px rgba(0,0,0,.12); }
 .kb-floating-cart { position:fixed; z-index:45; right:50%; bottom:82px; display:flex; width:min(calc(100% - 28px),430px); transform:translateX(50%); align-items:center; gap:10px; padding:11px 13px; border:1px solid rgba(255,255,255,.45); border-radius:18px; background:rgba(26,18,49,.94); color:#fff; box-shadow:0 18px 45px rgba(19,12,40,.28); backdrop-filter:blur(12px); }
 .kb-floating-cart-icon { display:grid; width:38px; height:38px; place-items:center; border-radius:13px; background:linear-gradient(135deg,#8d42ff,#10b981); }

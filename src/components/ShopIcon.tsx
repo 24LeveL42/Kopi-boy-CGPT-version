@@ -4,24 +4,25 @@ import Image from "next/image";
 import { useState } from "react";
 
 /**
- * The small square icon next to the shop name on the kitchen page. Shows
- * `src` (the shop's own icon, or already the banner when there is none) and
- * switches to `fallback` (the banner) if that image fails to load. Same
- * sizing, rounding and border as before: the box is .kb-merchant-avatar.
+ * A shop's small square icon. Shows `src`; if that image fails to load it
+ * switches to `fallback` (the kitchen page passes the banner), or, with no
+ * fallback (the shop cards), renders nothing so the card looks as before.
+ * The kitchen page's box is .kb-merchant-avatar at 68px (the defaults).
  */
-export function ShopIcon({ src, fallback }: { src: string; fallback: string }) {
+export function ShopIcon({ src, fallback = null, className = "kb-merchant-avatar", sizes = "68px" }: { src: string; fallback?: string | null; className?: string; sizes?: string }) {
   const [failed, setFailed] = useState(false);
   const shown = failed ? fallback : src;
+  if (!shown) return null;
   return (
-    <div className="kb-merchant-avatar" data-testid="shop-icon">
+    <div className={className} data-testid="shop-icon">
       <Image
         key={shown}
         src={shown}
         alt=""
         fill
-        sizes="68px"
+        sizes={sizes}
         className="object-cover"
-        onError={shown === fallback ? undefined : () => setFailed(true)}
+        onError={failed ? undefined : () => setFailed(true)}
       />
     </div>
   );

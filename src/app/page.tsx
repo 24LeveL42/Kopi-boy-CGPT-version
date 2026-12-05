@@ -11,6 +11,6 @@ import { getActiveDeals } from "@/lib/deals-server";
  * empty until their data source exists (src/lib/deals-server.ts).
  */
 export default async function Home() {
-  const [merchants, deals] = await Promise.all([getLiveMerchants(), getActiveDeals()]);
+  const [merchants, deals] = await Promise.all([getLiveMerchants({ withShopIcons: true }), getActiveDeals()]);
   return <Marketplace merchants={merchants} deals={deals} />;
 }

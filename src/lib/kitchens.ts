@@ -23,6 +23,8 @@ interface KitchenRow {
   is_blocked?: boolean;
   /** Absent until the pause-orders SQL runs: missing means taking orders, as before. */
   accepting_orders?: boolean | null;
+  /** The shop's own small icon. Only read when asked for (getLiveMerchants withShopIcons); absent before its SQL runs. */
+  logo_image?: string | null;
 }
 
 interface RatingSummaryRow {
@@ -83,23 +85,31 @@ export async function selectKitchens<R extends { error: { code?: string; message
 }
 
 /**
- * The source for the small square shop icon on the kitchen page:
- * kitchens.logo_image when it holds a usable URL, else the banner (hero),
- * exactly as before the icon existed. Null, missing (column not installed
- * yet), blank or unparseable values all fall back. The banner itself never
- * uses logo_image.
+ * kitchens.logo_image as a usable image URL (http(s) or a site path), or
+ * null when it is null, missing (column not installed yet), blank or
+ * unparseable. Shop cards show no icon at all on null.
  */
-export function shopIconSrc(logoImage: unknown, hero: string): string {
-  if (typeof logoImage !== "string") return hero;
+export function shopIconUrl(logoImage: unknown): string | null {
+  if (typeof logoImage !== "string") return null;
   const url = logoImage.trim();
-  if (!url) return hero;
+  if (!url) return null;
   if (url.startsWith("/") && !url.startsWith("//")) return url;
   try {
     const { protocol } = new URL(url);
-    return protocol === "https:" || protocol === "http:" ? url : hero;
+    return protocol === "https:" || protocol === "http:" ? url : null;
   } catch {
-    return hero;
+    return null;
   }
+}
+
+/**
+ * The source for the small square shop icon on the kitchen page:
+ * kitchens.logo_image when it holds a usable URL, else the banner (hero),
+ * exactly as before the icon existed. The banner itself never uses
+ * logo_image.
+ */
+export function shopIconSrc(logoImage: unknown, hero: string): string {
+  return shopIconUrl(logoImage) ?? hero;
 }
 
 /**
@@ -223,11 +233,14 @@ export function formatKitchenArea(postalCode: string | null | undefined): string
  * loadLiveSince. `demo-data.ts` (Feature #001) is no
  * longer used for the live home page; kept only for the test fixtures.
  */
-export async function getLiveMerchants(): Promise<Merchant[]> {
+export async function getLiveMerchants({ withShopIcons = false }: { withShopIcons?: boolean } = {}): Promise<Merchant[]> {
   const supabase = await createClient();
 
+  // logo_image only for pages that show it on the cards (the home page), as
+  // an optional column: if it doesn't exist yet the list loads without icons.
   const { data: kitchens, error: kitchensError } = await selectKitchens((columns) =>
-    supabase.from("kitchens").select(columns).eq("is_live", true).returns<KitchenRow[]>()
+    supabase.from("kitchens").select(columns).eq("is_live", true).returns<KitchenRow[]>(),
+    withShopIcons ? ["logo_image"] : []
   );
 
   if (kitchensError) throw new Error(`Failed to load kitchens: ${kitchensError.message}`);
@@ -284,6 +297,7 @@ export async function getLiveMerchants(): Promise<Merchant[]> {
       isBlocked: k.is_blocked === true,
       acceptingOrders: k.accepting_orders !== false,
       region: regions.get(k.id) ?? null,
+      shopIcon: withShopIcons ? shopIconUrl(k.logo_image) : null,
     };
   });
   return sortAvailableFirst(merchants);

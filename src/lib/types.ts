@@ -74,4 +74,6 @@ export interface Merchant {
   acceptingOrders?: boolean;
   /** North / South / East / West (kitchens.region, via loadKitchenRegions). Null when unknown or unreadable. */
   region?: RegionCode | null;
+  /** The shop's own small icon (kitchens.logo_image via shopIconUrl), home page only. Null = no icon, card as before. */
+  shopIcon?: string | null;
 }

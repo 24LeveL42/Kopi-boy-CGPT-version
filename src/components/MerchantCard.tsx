@@ -10,6 +10,7 @@ import type { DealBadgeKind } from "@/lib/deals";
 import { CategoryPill, RegisteredBadge, formatRatingSummary } from "./KitchenBadges";
 import { DealBadge } from "./DealBadge";
 import { RegionTag } from "./RegionTag";
+import { ShopIcon } from "./ShopIcon";
 
 const FAV_KEY = "kb-favourites";
 // The card doesn't follow other cards' toggles; it re-reads storage when it renders.
@@ -41,6 +42,8 @@ export function MerchantCard({ merchant, variant = "grid", dealBadge = null }: {
     : paused && <span data-testid="paused-badge" className="kb-unavailable-pill">{PAUSED_LABEL}</span>;
   // Only when the kitchen has a live deal (deals data source, Phase C); never on a blocked or paused kitchen.
   const deal = !blocked && dealBadge;
+  // Grid card name block. With a shop icon it sits to the icon's right; with none, the markup is exactly as before.
+  const nameBlock = <div className="min-w-0"><h3 className="truncate text-[15px] font-extrabold text-white">{merchant.name}</h3><p className="mt-0.5 truncate text-xs text-white/80">{merchant.cuisine}{merchant.area?` · ${merchant.area}`:""}</p></div>;
   if (variant === "list") return (
     <Link href={`/merchant/${merchant.id}`} className={blocked ? "kb-merchant-list-card is-unavailable" : "kb-merchant-list-card group"}>
       <div className="kb-list-image"><Image src={merchant.heroImage} alt="" fill sizes="88px" className="object-cover transition duration-500 group-hover:scale-105" /></div>
@@ -57,7 +60,7 @@ export function MerchantCard({ merchant, variant = "grid", dealBadge = null }: {
       {blocked?<span className="absolute left-3 top-3">{unavailableBadge}</span>:merchant.isNew&&<span className="kb-card-new">NEW</span>}
       {deal&&<DealBadge kitchenId={merchant.id} kind={deal} variant={merchant.isNew?"grid-below-new":"grid"}/>}
       <button type="button" onClick={toggle} aria-label={fav ? "Remove favourite" : "Add favourite"} className={`kb-card-heart ${fav ? "is-fav" : ""}`}>{fav ? "♥" : "♡"}</button>
-      <div className="absolute inset-x-0 bottom-0 p-3.5"><div className="flex items-end justify-between gap-2"><div className="min-w-0"><h3 className="truncate text-[15px] font-extrabold text-white">{merchant.name}</h3><p className="mt-0.5 truncate text-xs text-white/80">{merchant.cuisine}{merchant.area?` · ${merchant.area}`:""}</p></div><span data-testid="rating-summary" className="kb-rating-pill"><span aria-hidden="true">★ {merchant.rating>0?merchant.rating.toFixed(1):"New"}</span><span className="sr-only">{formatRatingSummary(merchant.rating,merchant.ratingCount??0)}</span></span></div></div>
+      <div className="absolute inset-x-0 bottom-0 p-3.5"><div className="flex items-end justify-between gap-2">{merchant.shopIcon?<div className="flex min-w-0 items-center gap-2"><ShopIcon src={merchant.shopIcon} className="kb-card-shop-icon" sizes="32px"/>{nameBlock}</div>:nameBlock}<span data-testid="rating-summary" className="kb-rating-pill"><span aria-hidden="true">★ {merchant.rating>0?merchant.rating.toFixed(1):"New"}</span><span className="sr-only">{formatRatingSummary(merchant.rating,merchant.ratingCount??0)}</span></span></div></div>
     </div>
     <div className="p-3.5"><div className="flex items-center gap-1.5"><CategoryPill category={merchant.category}/><RegionTag region={merchant.region}/>{merchant.businessUen&&<RegisteredBadge uen={merchant.businessUen}/>}</div><div className="mt-3 flex items-center justify-between text-xs text-slate-500"><span>◷ {merchant.etaMinutes}–{merchant.etaMinutes+15} min</span><span>From <b className="text-slate-900">${merchant.priceFrom.toFixed(2)}</b></span></div>{merchant.menuHighlights[0]?.name&&<p className="mt-2 truncate text-sm font-bold text-slate-800">Popular · {merchant.menuHighlights[0].name}</p>}</div>
   </Link>;
