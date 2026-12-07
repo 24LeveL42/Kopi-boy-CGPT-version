@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { CUISINES } from "@/lib/demo-data";
 import { categoryHeading } from "@/lib/categories";
 import { Merchant, MerchantCategory, CuisineType } from "@/lib/types";
@@ -39,7 +40,9 @@ export function filterMerchants(merchants: Merchant[], query: string, category: 
 
 const ALL_COOKS_ID = "all-cooks";
 
-export function Marketplace({ merchants, deals = NO_DEALS }: { merchants: Merchant[]; deals?: DealsFeed }) {
+/** `hawkerHref`: where the Hawkers tile goes when hawker browse is switched on; null keeps it a filter, as before. */
+export function Marketplace({ merchants, deals = NO_DEALS, hawkerHref = null }: { merchants: Merchant[]; deals?: DealsFeed; hawkerHref?: string | null }) {
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<MerchantCategory | "all">("all");
   const [cuisine, setCuisine] = useState<CuisineType | "all">("all");
@@ -80,7 +83,7 @@ export function Marketplace({ merchants, deals = NO_DEALS }: { merchants: Mercha
       {/* Images only (src/lib/hero-slides.ts HERO_IMAGES); the brand card and deal / new-kitchen slides are no longer shown here. */}
       <HomeCarousel allCooksId={isBrowsing ? null : ALL_COOKS_ID} />
       <div className="mt-4"><SearchBar value={query} onChange={setQuery} /></div>
-      <div className="mt-4"><CategoryGrid active={category} onSelect={setCategory} /></div>
+      <div className="mt-4"><CategoryGrid active={category} onSelect={(id) => (id === "hawker" && hawkerHref ? router.push(hawkerHref) : setCategory(id))} /></div>
       <div className="mt-3"><CuisineFilter cuisines={CUISINES} active={cuisine} onSelect={setCuisine} /></div>
       {showRegions && <div className="mt-3"><RegionFilter active={activeRegion} onSelect={setRegion} /></div>}
     </div>

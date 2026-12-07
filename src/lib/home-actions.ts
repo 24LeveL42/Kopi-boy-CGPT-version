@@ -1,30 +1,12 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { geocodePostalCode } from "@/lib/geocode";
+import { geocodeCached } from "@/lib/geocode-cache";
 import { NEW_KITCHENS_RADIUS_KM } from "@/lib/new-kitchens";
-import { firstOrigin, kitchensWithin, type KitchenPoint, type LatLng, type ServerNearby } from "@/lib/home-location";
+import { firstOrigin, kitchensWithin, type KitchenPoint, type ServerNearby } from "@/lib/home-location";
 import { toRegion, type RegionCode } from "@/lib/regions";
 
 const MAX_KITCHENS = 1000;
-const GEOCODE_TTL_MS = 24 * 60 * 60 * 1000;
-const GEOCODE_CACHE_SIZE = 500;
-// Postal code -> coordinates, per server instance. Postal codes don't move,
-// so this keeps the home page from waiting on OneMap for a code it has seen.
-const geocodeCache = new Map<string, { at: number; origin: LatLng | null }>();
-
-async function geocodeCached(postalCode: string): Promise<LatLng | null> {
-  const hit = geocodeCache.get(postalCode);
-  if (hit && Date.now() - hit.at < GEOCODE_TTL_MS) return hit.origin;
-  const geo = await geocodePostalCode(postalCode);
-  // "unavailable" is OneMap having a bad moment — don't remember it.
-  if (!geo.ok && geo.reason === "unavailable") return null;
-  const origin = geo.ok ? { latitude: geo.lat, longitude: geo.lng } : null;
-  geocodeCache.delete(postalCode);
-  geocodeCache.set(postalCode, { at: Date.now(), origin });
-  if (geocodeCache.size > GEOCODE_CACHE_SIZE) geocodeCache.delete(geocodeCache.keys().next().value!);
-  return origin;
-}
 
 function cleanKitchens(kitchens: unknown): KitchenPoint[] {
   if (!Array.isArray(kitchens)) return [];
