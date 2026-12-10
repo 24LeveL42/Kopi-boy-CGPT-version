@@ -335,3 +335,32 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .kb-deal-row::-webkit-scrollbar { display:none; }
 .kb-deal-card { display:block; min-width:0; scroll-snap-align:start; border:1px solid #ebe9e5; border-radius:18px; background:#fff; padding:12px; box-shadow:0 5px 16px rgba(35,28,52,.05); }
 @media (min-width: 640px) { .kb-deal-row { grid-auto-columns:calc(25% - 8px); } }
+
+/* =========================================================
+   FESTIVE FRAME (src/components/FestiveFrame.tsx, dates in
+   src/lib/festive-themes.ts). Kept to very old, plain CSS on purpose
+   (Chrome 87 tablet): position fixed, background-*, opacity,
+   pointer-events. No inset, no min()/max(), no aspect-ratio. (Four zero
+   sides would be minified into "inset", so width/height 100% is used.)
+   Two strips, one at each screen edge, each showing its half of the same
+   picture at its natural shape (no stretching). Phones: each strip is half
+   the screen and only the empty middle of the picture is trimmed. Wide
+   screens: the full picture halves hug the screen edges, corners anchored.
+   It sits behind everything (z-index -1); cards stay solid white above it.
+   Fainter on phones and tablets, where the busy top corners sit behind
+   page headings and small links like "Clear All"; full strength only on
+   wide screens, where the frame is well clear of the app column. The
+   pictures' middles are faded out in the files themselves, so a strip's
+   inner edge never cuts through a drawing.
+   ========================================================= */
+.kb-festive-frame { position:fixed; top:0; left:0; width:100%; height:100%; z-index:-1; pointer-events:none; opacity:.35; }
+.kb-festive-side { position:absolute; top:0; bottom:0; width:31.3vh; max-width:50%; background-repeat:no-repeat; background-size:auto 100%; pointer-events:none; }
+.kb-festive-left { left:0; background-position:left top; }
+.kb-festive-right { right:0; background-position:right top; }
+@media (min-width: 768px) { .kb-festive-frame { opacity:.55; } }
+@media (min-width: 1200px) { .kb-festive-frame { opacity:.85; } }
+/* While a frame shows, the page shell is see-through so the frame shows
+   between cards; the body takes the shell's colour, so with no picture
+   (or a failed download) the page looks exactly as before. */
+html.kb-festive-on body { background:#f8f7f4; }
+html.kb-festive-on .kb-app-shell { background:transparent; }

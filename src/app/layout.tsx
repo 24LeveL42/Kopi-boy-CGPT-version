@@ -5,6 +5,7 @@ import { PageChrome } from "@/components/PageChrome";
 import { NotificationToasts } from "@/components/NotificationToasts";
 import { PushSync } from "@/components/PushNotifications";
 import { SiteFooter } from "@/components/SiteFooter";
+import { FestiveFrame } from "@/components/FestiveFrame";
 import "./globals.css";
 import { BRAND_NAME } from "@/lib/brand";
 
@@ -18,6 +19,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased">
       <body className="min-h-full flex flex-col">
+        <FestiveFrame />
         <CartProvider>
           <NotificationsProvider>
             <PageChrome />
