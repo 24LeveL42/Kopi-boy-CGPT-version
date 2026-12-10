@@ -100,33 +100,52 @@ describe("pickFestiveTheme: hand-checked days", () => {
   it.each([
     ["2026-11-30", null],
     ["2026-12-01", "christmas"],
-    ["2026-12-25", "christmas"],
-    ["2026-12-26", "christmas"],
-    ["2026-12-27", "confetti"],
+    ["2026-12-25", "christmas"], // Christmas Day: last day of the Christmas frame
+    ["2026-12-26", "confetti"],
     ["2026-12-31", "confetti"],
     ["2027-01-01", "confetti"],
     ["2027-01-02", "confetti"],
     ["2027-01-03", null],
     ["2027-01-22", null],
-    ["2027-01-23", "cny"],
+    ["2027-01-23", "cny"], // 14 days before CNY day 1
     ["2027-02-06", "cny"], // CNY day 1 (MOM)
-    ["2027-02-20", "cny"], // Lantern Festival
-    ["2027-02-21", "cny"],
-    ["2027-02-22", null],
-    ["2027-03-10", "hari-raya"], // Hari Raya Puasa (MOM)
-    ["2027-03-14", null],
+    ["2027-02-20", "cny"], // Lantern Festival: last day
+    ["2027-02-21", null],
+    ["2027-02-23", null],
+    ["2027-02-24", "hari-raya"], // 14 days before
+    ["2027-03-10", "hari-raya"], // Hari Raya Puasa (MOM): last day
+    ["2027-03-11", null],
     ["2027-06-15", null], // middle of the year: plain app
     ["2027-07-19", null],
     ["2027-07-20", "national-day"],
-    ["2027-08-09", "national-day"],
-    ["2027-08-10", "national-day"],
-    ["2027-08-11", null],
-    ["2027-10-28", "deepavali"], // Deepavali (MOM)
+    ["2027-08-09", "national-day"], // National Day: last day
+    ["2027-08-10", null],
+    ["2027-10-13", null],
+    ["2027-10-14", "deepavali"], // 14 days before
+    ["2027-10-28", "deepavali"], // Deepavali (MOM): last day
+    ["2027-10-29", null],
+    ["2028-02-09", "cny"],
+    ["2028-02-10", null],
+    ["2028-02-27", "hari-raya"],
+    ["2028-02-28", null],
+    ["2028-10-17", "deepavali"],
+    ["2028-10-18", null],
     ["2029-02-13", "cny"],
-    ["2029-02-15", "hari-raya"],
-    ["2029-02-19", "cny"],
+    ["2029-02-14", "cny"],
+    ["2029-02-15", "hari-raya"], // Hari Raya's own day wins the overlap
+    ["2029-02-16", "cny"],
+    ["2029-02-27", "cny"], // Lantern Festival
+    ["2029-02-28", null],
+    ["2029-11-05", "deepavali"],
+    ["2029-11-06", null],
     ["2030-02-03", "cny"],
+    ["2030-02-04", "cny"],
     ["2030-02-05", "hari-raya"],
+    ["2030-02-06", "cny"],
+    ["2030-02-17", "cny"], // Lantern Festival
+    ["2030-02-18", null],
+    ["2030-10-26", "deepavali"],
+    ["2030-10-27", null],
   ])("%s → %s", (day, theme) => {
     expect(pick(day)).toBe(theme);
   });
@@ -146,8 +165,11 @@ describe("pickFestiveTheme uses Singapore time, never the device's", () => {
   it("flips exactly at Singapore midnight", () => {
     expect(pickFestiveTheme(new Date("2026-11-30T23:59:59+08:00"))).toBeNull();
     expect(pickFestiveTheme(new Date("2026-12-01T00:00:00+08:00"))).toBe("christmas");
-    expect(pickFestiveTheme(new Date("2026-12-26T23:59:59+08:00"))).toBe("christmas");
-    expect(pickFestiveTheme(new Date("2026-12-27T00:00:00+08:00"))).toBe("confetti");
+    expect(pickFestiveTheme(new Date("2026-12-25T23:59:59+08:00"))).toBe("christmas");
+    expect(pickFestiveTheme(new Date("2026-12-26T00:00:00+08:00"))).toBe("confetti");
+    // A festival frame lasts to the very end of the festival day, then stops.
+    expect(pickFestiveTheme(new Date("2027-03-10T23:59:59+08:00"))).toBe("hari-raya");
+    expect(pickFestiveTheme(new Date("2027-03-11T00:00:00+08:00"))).toBeNull();
   });
 
   it("a server in New York at 11 a.m. on 30 Nov is already 1 Dec in Singapore", () => {
