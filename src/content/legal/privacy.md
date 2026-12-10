@@ -10,11 +10,13 @@ This policy explains how **KOPIE BOY** (UEN 53535194A), trading as Kopi Boy ("we
 
 **When you order:** your delivery address and postal code, phone number if you give one, the items you ordered, any notes you write, and your order history.
 
+**If you join through an invite:** when you join through a home cook's invite link or code, we record which merchant invited you.
+
 **If you are a merchant (home cook or stall):** your business name and UEN (if any), kitchen description, photos, cuisine and category, kitchen address and postal code, contact number, the PayNow details customers use to pay you, and, if a commission is ever introduced, records of any amounts you pay us.
 
 **If you are a rider:** your name, contact number, the regions you ride in, and your live location only while you choose to share it for a delivery. We do not store a home address or postal code for riders.
 
-**Automatically:** basic technical data such as device type, browser and error logs, and the notification settings you choose. We use only cookies and similar storage needed to keep you signed in and the service working. We do not use advertising cookies.
+**Automatically:** basic technical data such as device type, browser and error logs, and the notification settings you choose. We use only cookies and similar storage needed to keep you signed in and the service working, and to remember a home cook's invite link for up to 30 days. We do not use advertising cookies.
 
 ## 2. Why we use it
 
@@ -22,13 +24,14 @@ This policy explains how **KOPIE BOY** (UEN 53535194A), trading as Kopi Boy ("we
 - To let customers order, merchants prepare orders and riders deliver them.
 - To show kitchens by area and to find kitchens near you. We show customers a kitchen's area and postal sector, never its exact address or coordinates.
 - To send you service messages, such as order updates, notifications and notice of any changes to our terms or fees.
-- To keep Kopi Boy safe, prevent fraud and abuse, and enforce our Terms of Use.
+- To keep Kopi Boy safe, prevent fraud and abuse, and enforce our Terms of Use. For merchant invites, we may compare account details such as email, phone or address to check for fake sign-ups.
 - To meet our legal and accounting duties, including recording any commission if one is introduced after notice.
 - To improve the service, and to contact you about it if you agree.
 
 ## 3. Who sees it
 
 - **Merchants and riders** see only what is needed to complete your order: your name, delivery address, phone number if given, and the order. They must keep it private and use it only for that order.
+- **A merchant who invited you** only ever sees numbers, such as how many people joined through their invite, never your name or details.
 - **Customers** see a merchant's business name, description, photos, area and menu. Customers do not see a merchant's PayNow details until they place an order with that merchant.
 - **Our service providers** process data for us: Supabase (database and sign-in), Vercel (hosting), Google (sign-in) and an email provider that sends our sign-in emails. They may process data on servers outside Singapore. We take reasonable steps so that your data receives a standard of protection comparable to the PDPA.
 - **Authorities:** when the law requires it.

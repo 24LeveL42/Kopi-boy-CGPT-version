@@ -43,6 +43,20 @@ describe("Profile", () => {
     }
     expect(document.querySelector(".is-disabled")).toBeNull();
   });
+
+  it("shows the invite code box to signed-in customers only", async () => {
+    inApp(await AccountPage());
+    expect(screen.getByLabelText("Have an invite code?")).toBeInTheDocument();
+    cleanup();
+    const saved = auth.user;
+    auth.user = null;
+    try {
+      inApp(await AccountPage());
+      expect(screen.queryByLabelText("Have an invite code?")).toBeNull();
+    } finally {
+      auth.user = saved;
+    }
+  });
 });
 
 describe("Payment method", () => {
